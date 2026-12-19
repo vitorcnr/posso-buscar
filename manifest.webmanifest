@@ -1,0 +1,26 @@
+{
+  "background_color": "#f2f2f7",
+  "description": "Posso Buscar: protótipo estilo Buscar (Find My) com chat do círculo e figurinhas. Localização só entre amigos mútuos.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "any",
+      "src": "icons/icon.svg",
+      "type": "image/svg+xml"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "any",
+      "src": "icons/icon.svg",
+      "type": "image/svg+xml"
+    }
+  ],
+  "lang": "pt-BR",
+  "name": "Posso Buscar",
+  "orientation": "portrait",
+  "scope": ".",
+  "short_name": "Posso Buscar",
+  "start_url": ".",
+  "theme_color": "#0a84ff"
+}

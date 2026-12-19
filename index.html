@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Posso Buscar — protótipo</title>
+  <meta name="description" content="Protótipo de app estilo Buscar (Find My) com chat do círculo e figurinhas. Localização só entre amigos mútuos.">
+  <meta name="theme-color" content="#0a84ff">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <!-- iOS: instalar na tela inicial -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Posso Buscar">
+  <link rel="apple-touch-icon" href="icons/icon.svg">
+  <!-- Leaflet (mapa) via CDN; se estiver offline, o app usa um mapa de reserva desenhado em CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        crossorigin="" onerror="this.remove()">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div>
+        <h1 id="screen-title">Mapa</h1>
+        <p class="subtitle">Protótipo — dados simulados</p>
+      </div>
+      <span class="badge" title="Regra central do app">🔒 Só amigos mútuos veem localização</span>
+    </header>
+
+    <main>
+      <!-- ============ MAPA ============ -->
+      <section id="screen-mapa" class="screen active" aria-label="Mapa">
+        <div id="map-wrap">
+          <div id="map" role="application" aria-label="Mapa com a localização dos amigos mútuos"></div>
+          <div id="map-fallback" hidden>
+            <p class="fallback-note">Mapa offline — mostrando posições aproximadas dos amigos mútuos.</p>
+            <div id="fallback-pins"></div>
+          </div>
+          <button id="btn-my-location" class="fab" type="button">📍 Minha localização</button>
+        </div>
+
+        <div class="card sharing-card">
+          <div class="row between">
+            <div>
+              <strong>Compartilhar minha localização</strong>
+              <p class="muted small">Só quem é seu amigo <em>mútuo</em> (você adicionou e a pessoa aceitou, ou vice-versa) consegue ver onde você está. Pendentes não veem nada.</p>
+            </div>
+            <label class="switch" aria-label="Compartilhar minha localização">
+              <input type="checkbox" id="toggle-sharing" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="row gap wrap" id="precision-controls">
+            <span class="muted small">Precisão:</span>
+            <div class="segmented" role="group" aria-label="Precisão da localização">
+              <button type="button" data-precision="precisa" class="seg active">Precisa</button>
+              <button type="button" data-precision="aproximada" class="seg">Aproximada</button>
+              <button type="button" data-precision="pausada" class="seg">Pausar</button>
+            </div>
+            <span id="sharing-status" class="muted small"></span>
+          </div>
+        </div>
+
+        <h2 class="section-title">Amigos mútuos no mapa</h2>
+        <ul id="map-friend-list" class="list"></ul>
+      </section>
+
+      <!-- ============ PESSOAS ============ -->
+      <section id="screen-pessoas" class="screen" aria-label="Pessoas">
+        <div class="card">
+          <h2>Adicionar amigo</h2>
+          <p class="muted small">Adicione por nome ou código. A localização só aparece depois que a pessoa aceitar — aí vocês viram amigos mútuos e ela entra automaticamente no chat do círculo.</p>
+          <form id="add-friend-form" class="row gap">
+            <input id="add-friend-input" type="text" placeholder="Nome ou código (ex.: maria#1234)" autocomplete="off" required>
+            <button class="primary" type="submit">Adicionar</button>
+          </form>
+          <p class="muted small">Seu código para compartilhar: <strong id="my-code">vitor#2026</strong></p>
+        </div>
+
+        <h2 class="section-title">Amigos mútuos <span class="muted small">(veem sua localização e você vê a deles)</span></h2>
+        <ul id="mutual-list" class="list"></ul>
+
+        <h2 class="section-title">Pendentes <span class="muted small">(sem acesso à localização)</span></h2>
+        <ul id="pending-list" class="list"></ul>
+
+        <div class="card">
+          <h2>Instalar na tela inicial</h2>
+          <ol class="muted small install-steps">
+            <li><strong>iPhone (Safari):</strong> toque em Compartilhar → “Adicionar à Tela de Início”.</li>
+            <li><strong>Android (Chrome):</strong> menu ⋮ → “Instalar app” / “Adicionar à tela inicial”.</li>
+          </ol>
+          <p class="muted small">No iOS, um PWA só atualiza a localização com o app aberto (limitação da Apple). Veja o README para detalhes.</p>
+        </div>
+      </section>
+
+      <!-- ============ CHAT ============ -->
+      <section id="screen-chat" class="screen" aria-label="Chat do círculo">
+        <div class="chat-head card">
+          <strong>Chat do círculo</strong>
+          <p class="muted small" id="chat-members"></p>
+        </div>
+        <div id="chat-messages" aria-live="polite"></div>
+
+        <div id="sticker-drawer" hidden>
+          <div class="row between">
+            <strong>Figurinhas</strong>
+            <label class="upload-btn">
+              ＋ Minhas figurinhas
+              <input id="sticker-upload" type="file" accept="image/webp,image/png,image/jpeg" multiple hidden>
+            </label>
+          </div>
+          <p class="muted small">Envie as figurinhas que você usa no WhatsApp/Telegram (.webp, .png ou .jpg). Elas ficam salvas neste aparelho.</p>
+          <div id="sticker-grid"></div>
+        </div>
+
+        <form id="chat-form" class="chat-bar">
+          <button type="button" id="btn-stickers" aria-label="Abrir figurinhas" aria-expanded="false">😊</button>
+          <input id="chat-input" type="text" placeholder="Mensagem para o círculo…" autocomplete="off">
+          <button class="primary" type="submit">Enviar</button>
+        </form>
+      </section>
+    </main>
+
+    <nav class="tabbar" aria-label="Navegação principal">
+      <button type="button" data-screen="mapa" class="tab active"><span>🗺️</span>Mapa</button>
+      <button type="button" data-screen="pessoas" class="tab"><span>👥</span>Pessoas</button>
+      <button type="button" data-screen="chat" class="tab"><span>💬</span>Chat <span id="chat-badge" class="tab-badge" hidden></span></button>
+    </nav>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="app.js"></script>
+</body>
+</html>
