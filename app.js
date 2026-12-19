@@ -120,10 +120,26 @@ const state = {
   circles: [],            // [{id, owner_id, name, memberIds:[...] }]
   activeCircleId: null,
   profilesById: new Map(),
+  // Ajustes de uso real:
+  followMe: true,         // mapa acompanha minha posição até eu arrastar
+  hasCenteredOnMe: false,
+  selectedPersonId: null, // amigo focado no mapa (pin destacado)
+  myEmoji: null,
+  contactEmojis: new Map(), // contactId -> emoji escolhido por mim
+  unreadByCircle: new Map(),
+  circlePreviews: new Map(), // circleId -> {text, ts, senderName}
+  emojiTargetId: null,    // "me" ou id do contato (popup de emoji)
 };
+const lastKnownCoords = loadJSON("pb_last_coords", null);
+if (lastKnownCoords?.lat != null && lastKnownCoords?.lng != null) {
+  state.me.lat = lastKnownCoords.lat;
+  state.me.lng = lastKnownCoords.lng;
+}
 if (mode === "demo") {
-  state.me.lat = CENTER.lat;
-  state.me.lng = CENTER.lng;
+  const demoEmojis = loadJSON("bc_emojis", { me: null, contacts: {} });
+  state.myEmoji = demoEmojis.me || null;
+  state.contactEmojis = new Map(Object.entries(demoEmojis.contacts || {}));
+  if (state.me.lat == null) { state.me.lat = CENTER.lat; state.me.lng = CENTER.lng; }
   state.people = basePeople.concat(savedAdded.map((p) => ({
     ...p, status: "mutual",
     lat: CENTER.lat + (Math.random() - 0.5) * 0.03,
@@ -150,22 +166,48 @@ const personById = (id) => state.people.find((p) => p.id === id);
 const canSeeLocation = (p) => p.status === "mutual" && p.lat != null;
 const iAmSharing = () => state.sharing.enabled && state.sharing.precision !== "pausada";
 const myCoordsKnown = () => state.me.lat != null && state.me.lng != null;
+// Emoji exibido: o que EU escolhi para o contato vence; senão o emoji que
+// a própria pessoa escolheu no perfil dela; senão as iniciais.
+const emojiFor = (person) =>
+  state.contactEmojis.get(person.id) || person.emoji || null;
+const avatarContent = (person) => emojiFor(person) || initials(person.name);
+const myAvatarContent = () => state.myEmoji || "📍";
+const CONTACT_EMOJIS = ["🦊","🐼","🦁","🐸","🦉","🐙","🦄","🐢","🦋","🐝","🌸","🌻",
+  "⭐","🔥","💜","💙","💚","🧡","🍓","🍕","🎧","⚽","🎮","📚","🚀","🌈","☀️","🌙","💎","🎈"];
 
 // ---------- Navegação ----------
-const TITLES = { mapa: "Mapa", pessoas: "Pessoas", chat: "Chat" };
+const TITLES = { mapa: "Mapa", chat: "Chat", perfil: "Perfil", pessoas: "Pessoas" };
 $$(".tab").forEach((tab) => tab.addEventListener("click", () => showScreen(tab.dataset.screen)));
 function showScreen(name) {
   state.activeScreen = name;
   $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.screen === name));
   $$(".screen").forEach((s) => s.classList.toggle("active", s.id === `screen-${name}`));
   $("#screen-title").textContent = TITLES[name];
-  if (name === "chat") { state.unread = 0; renderBadge(); scrollChat(); }
+  if (name === "chat") {
+    if (state.activeCircleId) markCircleRead(state.activeCircleId);
+    renderBadge(); scrollChat();
+    if (mode === "real") refreshChat().catch((err) => console.error(err));
+  }
   if (name === "mapa" && map) setTimeout(() => map.invalidateSize(), 60);
+}
+function totalUnread() {
+  let total = state.unread;
+  for (const n of state.unreadByCircle.values()) total += n;
+  return total;
 }
 function renderBadge() {
   const b = $("#chat-badge");
-  b.hidden = state.unread === 0;
-  b.textContent = state.unread > 9 ? "9+" : String(state.unread);
+  const total = totalUnread();
+  b.hidden = total === 0;
+  b.textContent = total > 9 ? "9+" : String(total);
+}
+function markCircleRead(circleId) {
+  state.unreadByCircle.delete(circleId);
+  try {
+    const lastRead = loadJSON("pb_chat_last_read", {});
+    lastRead[circleId] = Date.now();
+    saveJSON("pb_chat_last_read", lastRead);
+  } catch { /* ok */ }
 }
 function setAppVisible(visible) {
   $("#app-main").hidden = !visible;
@@ -176,11 +218,19 @@ function setAppVisible(visible) {
 let map = null;
 const markers = new Map();
 function pinIcon(person, isMe) {
+  const highlighted = !isMe && state.selectedPersonId === person.id;
+  const content = isMe ? myAvatarContent() : avatarContent(person);
+  const emojiClass = (isMe ? state.myEmoji : emojiFor(person)) ? " has-emoji" : "";
   return L.divIcon({
     className: "",
-    html: `<div class="pin-avatar${isMe ? " me" : ""}" style="background:${isMe ? "" : person.color}" title="${esc(person.name)}">${isMe ? "📍" : initials(person.name)}</div>`,
-    iconSize: [42, 42], iconAnchor: [21, 21],
+    html: `<div class="pin-avatar${isMe ? " me" : ""}${highlighted ? " highlighted" : ""}${emojiClass}" style="background:${isMe ? "" : person.color}" title="${esc(person.name)}">${esc(content)}</div>`,
+    iconSize: [46, 46], iconAnchor: [23, 23],
   });
+}
+function personPopupHtml(person) {
+  const dist = myCoordsKnown() ? `${fmtDistance(haversineKm(state.me, person))} de você · ` : "";
+  const emoji = emojiFor(person);
+  return `<strong>${emoji ? esc(emoji) + " " : ""}${esc(person.name)}</strong><br>${dist}visto ${fmtSeen(person.lastSeen)}`;
 }
 function initMap() {
   if (map) return;
@@ -191,7 +241,9 @@ function initMap() {
     return;
   }
   const start = myCoordsKnown() ? state.me : CENTER;
-  map = L.map("map", { zoomControl: false }).setView([start.lat, start.lng], 14);
+  map = L.map("map", { zoomControl: false }).setView([start.lat, start.lng], myCoordsKnown() ? 15 : 14);
+  // Arrastar o mapa desliga o "seguir você" (não recentraliza sozinho).
+  map.on("dragstart", () => setFollowMe(false));
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -215,14 +267,13 @@ function syncMarkers() {
     visible.add("me");
     const c = mode === "real" ? state.me : sharedMyCoords();
     if (!markers.has("me")) markers.set("me", L.marker([c.lat, c.lng], { icon: pinIcon(state.me, true) }).addTo(map).bindPopup("Você"));
-    else markers.get("me").setLatLng([c.lat, c.lng]);
+    else { markers.get("me").setLatLng([c.lat, c.lng]); markers.get("me").setIcon(pinIcon(state.me, true)); }
   }
   mutualFriends().filter(canSeeLocation).forEach((p) => {
     visible.add(p.id);
-    const dist = myCoordsKnown() ? `${fmtDistance(haversineKm(state.me, p))} de você · ` : "";
-    const label = `<strong>${esc(p.name)}</strong><br>${dist}visto ${fmtSeen(p.lastSeen)}`;
+    const label = personPopupHtml(p);
     if (!markers.has(p.id)) markers.set(p.id, L.marker([p.lat, p.lng], { icon: pinIcon(p, false) }).addTo(map).bindPopup(label));
-    else { markers.get(p.id).setLatLng([p.lat, p.lng]); markers.get(p.id).setPopupContent(label); }
+    else { markers.get(p.id).setLatLng([p.lat, p.lng]); markers.get(p.id).setIcon(pinIcon(p, false)); markers.get(p.id).setPopupContent(label); }
   });
   for (const [id, marker] of markers) {
     if (!visible.has(id)) { marker.remove(); markers.delete(id); }
@@ -239,8 +290,10 @@ function renderFallbackPins() {
   box.innerHTML = pts.map((p) => {
     const x = 12 + ((p.lng - Math.min(...lngs)) / span(lngs)) * 76;
     const y = 88 - ((p.lat - Math.min(...lats)) / span(lats)) * 68;
-    return `<div class="fallback-pin" style="left:${x}%;top:${y}%">
-      <div class="pin-avatar" style="background:${p.color};margin:0 auto">${p.id === "me" ? "📍" : initials(p.name)}</div>${esc(p.name)}</div>`;
+    const content = p.id === "me" ? myAvatarContent() : avatarContent(p);
+    const highlighted = state.selectedPersonId === p.id;
+    return `<div class="fallback-pin${highlighted ? " highlighted" : ""}" style="left:${x}%;top:${y}%">
+      <div class="pin-avatar${highlighted ? " highlighted" : ""}" style="background:${p.color};margin:0 auto">${esc(content)}</div>${esc(p.name)}</div>`;
   }).join("");
 }
 function fitMapToPeople() {
@@ -252,29 +305,117 @@ function fitMapToPeople() {
 }
 
 // Minha localização real (só com permissão do navegador).
-$("#btn-my-location").addEventListener("click", () => {
-  if (!("geolocation" in navigator)) { toast("Este navegador não suporta geolocalização.", true); return; }
+function setFollowMe(on) {
+  state.followMe = on;
+  const btn = $("#btn-my-location");
+  btn.classList.toggle("following", on);
+  btn.setAttribute("aria-pressed", String(on));
+  $("#btn-my-location-label").textContent = on ? "Seguindo você" : "Minha localização";
+}
+function centerOnMe(zoom) {
+  if (!map || !myCoordsKnown()) return;
+  map.setView([state.me.lat, state.me.lng], zoom || Math.max(map.getZoom(), 15));
+}
+function requestMyPosition({ center = true, silent = false } = {}) {
+  if (!("geolocation" in navigator)) {
+    if (!silent) toast("Este navegador não suporta geolocalização.", true);
+    return;
+  }
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       applyMyPosition(pos, { forceSend: true });
-      if (map) map.setView([state.me.lat, state.me.lng], 15);
-      $("#sharing-status").textContent = mode === "real" && iAmSharing()
-        ? "Localização enviada para seus amigos mútuos."
-        : "Usando sua localização real neste aparelho.";
+      if (center && state.followMe) centerOnMe(15);
     },
-    () => toast(mode === "demo"
-      ? "Não consegui acessar sua localização. Verifique a permissão do navegador — a simulação continua funcionando."
-      : "Não consegui acessar sua localização. Verifique a permissão do navegador para este site.", true),
+    () => {
+      if (!silent) toast(mode === "demo"
+        ? "Não consegui acessar sua localização. Verifique a permissão do navegador — a simulação continua funcionando."
+        : "Não consegui acessar sua localização. Verifique a permissão do navegador para este site.", true);
+    },
     { enableHighAccuracy: true, timeout: 10000 }
   );
+}
+$("#btn-my-location").addEventListener("click", () => {
+  setFollowMe(true);
+  state.selectedPersonId = null;
+  renderMapPersonCard(); syncMarkers(); renderFriendChips();
+  requestMyPosition({ center: true });
+  if (myCoordsKnown()) centerOnMe(15);
 });
 function applyMyPosition(pos, { forceSend = false } = {}) {
   state.me.lat = pos.coords.latitude;
   state.me.lng = pos.coords.longitude;
   state.me.accuracy = pos.coords.accuracy ?? null;
   state.me.realLocation = true;
+  saveJSON("pb_last_coords", { lat: state.me.lat, lng: state.me.lng });
   syncMarkers(); renderPeople();
+  // Na abertura (e enquanto "seguir" estiver ligado), o mapa abre em mim.
+  if (state.followMe && map && state.activeScreen === "mapa") {
+    centerOnMe(state.hasCenteredOnMe ? undefined : 15);
+    state.hasCenteredOnMe = true;
+  }
   if (mode === "real") maybeSendMyLocation(forceSend);
+}
+
+// Tocar num amigo (chip, lista do mapa ou Pessoas) → ver onde ele está.
+function focusPerson(id) {
+  const person = personById(id);
+  if (!person) return;
+  if (!canSeeLocation(person)) {
+    state.selectedPersonId = id;
+    showScreen("mapa");
+    renderMapPersonCard(); renderFriendChips();
+    toast(person.status === "mutual"
+      ? `${person.name} não está compartilhando a localização agora.`
+      : `${person.name} ainda não é seu amigo mútuo — sem localização por enquanto.`, true);
+    return;
+  }
+  state.selectedPersonId = id;
+  setFollowMe(false); // focar num amigo pausa o "seguir você"
+  showScreen("mapa");
+  syncMarkers(); renderMapPersonCard(); renderFriendChips();
+  if (map) {
+    const zoom = Math.max(map.getZoom(), 16);
+    map.flyTo([person.lat, person.lng], zoom, { duration: 0.8 });
+    setTimeout(() => markers.get(id)?.openPopup(), 850);
+  } else {
+    renderFallbackPins();
+    const dist = myCoordsKnown() ? `${fmtDistance(haversineKm(state.me, person))} de você · ` : "";
+    toast(`${person.name}: ${dist}visto ${fmtSeen(person.lastSeen)}.`);
+  }
+}
+function renderMapPersonCard() {
+  const card = $("#map-person-card");
+  const person = state.selectedPersonId ? personById(state.selectedPersonId) : null;
+  if (!person) { card.hidden = true; return; }
+  card.hidden = false;
+  const avatar = $("#map-person-avatar");
+  avatar.textContent = avatarContent(person);
+  avatar.style.background = person.color;
+  avatar.classList.toggle("has-emoji", Boolean(emojiFor(person)));
+  $("#map-person-name").textContent = person.name;
+  $("#map-person-detail").textContent = canSeeLocation(person)
+    ? `${myCoordsKnown() ? fmtDistance(haversineKm(state.me, person)) + " de você · " : ""}visto ${fmtSeen(person.lastSeen)}`
+    : (person.status === "mutual"
+        ? "Não está compartilhando a localização agora"
+        : "Ainda não é seu amigo mútuo");
+}
+$("#btn-close-person-card").addEventListener("click", () => {
+  state.selectedPersonId = null;
+  renderMapPersonCard(); syncMarkers(); renderFriendChips();
+});
+function renderFriendChips() {
+  const box = $("#friend-chips");
+  const mutual = mutualFriends();
+  box.innerHTML = mutual.map((p) => {
+    const sharing = canSeeLocation(p);
+    return `<button type="button" class="friend-chip${state.selectedPersonId === p.id ? " selected" : ""}${sharing ? "" : " not-sharing"}" data-focus="${p.id}" aria-label="Ver onde ${esc(p.name)} está">
+      <span class="chip-avatar" style="background:${p.color}">${esc(avatarContent(p))}</span>
+      <span class="chip-name">${esc(p.name.split(" ")[0])}</span>
+      <span class="chip-status">${sharing ? "📍" : "🔒"}</span>
+    </button>`;
+  }).join("") || '<span class="friend-chips-empty">Convide amigos para vê-los aqui 📍</span>';
+  $$("#friend-chips [data-focus]").forEach((btn) =>
+    btn.addEventListener("click", () => focusPerson(btn.dataset.focus)));
 }
 
 // ---------- Compartilhamento (consentimento separado do chat) ----------
@@ -332,10 +473,13 @@ function personRow(p, extra) {
     ? '<span class="pill mutual">Mútuo</span>'
     : '<span class="pill">Pendente · sem localização</span>';
   const online = p.status === "mutual" && p.lastSeen && Date.now() - p.lastSeen <= 10 * 60_000;
+  const emoji = emojiFor(p);
   return `<li>
-    <div class="avatar" style="background:${p.color}">${initials(p.name)}</div>
-    <div class="person-info"><strong>${esc(p.name)}</strong>
-      <span class="muted small">${esc(p.code)} · ${seen}</span></div>
+    <button type="button" class="person-main" data-focus="${p.id}" aria-label="Ver onde ${esc(p.name)} está">
+      <span class="avatar${emoji ? " has-emoji" : ""}" style="background:${p.color}">${esc(avatarContent(p))}</span>
+      <span class="person-info"><strong>${esc(p.name)}</strong>
+        <span class="muted small">${esc(p.code)} · ${seen}</span></span>
+    </button>
     ${extra || pill}
     ${p.status === "mutual" ? `<span class="dot${online ? "" : " off"}"></span>` : ""}
   </li>`;
@@ -345,7 +489,7 @@ function renderPeople() {
   const sharingMutual = mutual.filter(canSeeLocation);
   $("#map-friend-list").innerHTML = mutual.map((p) => personRow(p)).join("") ||
     (mode === "real"
-      ? '<li class="muted small">Nenhum amigo compartilhando ainda. Convide alguém pelo link na aba Pessoas — a localização só aparece entre amigos mútuos que ligarem o compartilhamento.</li>'
+      ? '<li class="muted small">Nenhum amigo compartilhando ainda. Convide alguém pelo link no Perfil — a localização só aparece entre amigos mútuos que ligarem o compartilhamento.</li>'
       : '<li class="muted small">Nenhum amigo mútuo ainda. Adicione alguém na aba Pessoas.</li>');
   if (mode === "real" && mutual.length && !sharingMutual.length) {
     $("#map-friend-list").innerHTML =
@@ -370,6 +514,11 @@ function renderPeople() {
     btn.addEventListener("click", () => removeFriend(btn.dataset.decline)));
   $$("[data-remove]").forEach((btn) =>
     btn.addEventListener("click", () => removeFriend(btn.dataset.remove)));
+  $$("#map-friend-list [data-focus], #mutual-list [data-focus], #pending-list [data-focus]")
+    .forEach((btn) => btn.addEventListener("click", () => focusPerson(btn.dataset.focus)));
+  renderFriendChips();
+  renderMapPersonCard();
+  renderEmojiContacts();
   renderChatMembers();
 }
 function activeCircle() {
@@ -389,6 +538,87 @@ function renderChatMembers() {
     id === state.user?.id ? "Você" : (state.profilesById.get(id)?.display_name || "Amigo"));
   $("#chat-members").textContent = names.join(", ") +
     " · entrar no chat não expõe localização (só entre mútuos)";
+}
+
+// ---------- Emojis dos contatos (aba Perfil) ----------
+function renderEmojiContacts() {
+  const box = $("#emoji-contacts");
+  if (!box) return;
+  const mutual = mutualFriends();
+  box.innerHTML = mutual.map((p) => {
+    const emoji = emojiFor(p);
+    return `<li>
+      <span class="avatar${emoji ? " has-emoji" : ""}" style="background:${p.color}">${esc(avatarContent(p))}</span>
+      <span class="person-info"><strong>${esc(p.name)}</strong>
+        <span class="muted small">${emoji ? "Emoji atual: " + esc(emoji) : "Sem emoji escolhido"}</span></span>
+      <button class="ghost" type="button" data-emoji-for="${p.id}">Escolher emoji</button>
+    </li>`;
+  }).join("") || '<li class="muted small">Quando você tiver amigos mútuos, dá para escolher um emoji para cada um aqui.</li>';
+  $$("#emoji-contacts [data-emoji-for]").forEach((btn) =>
+    btn.addEventListener("click", () => openEmojiPicker(btn.dataset.emojiFor)));
+  // Meu emoji no topo do Perfil
+  const myBtn = $("#btn-my-emoji");
+  if (myBtn) {
+    myBtn.textContent = state.myEmoji || initials(state.me.name || "Você");
+    myBtn.style.background = pickColor(state.user?.id || state.me.name || "me");
+    myBtn.classList.toggle("has-emoji", Boolean(state.myEmoji));
+  }
+  const nameEl = $("#profile-my-name");
+  if (nameEl) nameEl.textContent = state.profile?.display_name || state.me.name || "Você";
+  const codeEl = $("#profile-my-code");
+  if (codeEl) codeEl.textContent = state.profile?.invite_code || $("#my-code")?.textContent || "—";
+}
+function openEmojiPicker(targetId) {
+  state.emojiTargetId = targetId;
+  const person = targetId === "me" ? null : personById(targetId);
+  $("#emoji-modal-title").textContent = targetId === "me" ? "Meu emoji" : `Emoji de ${person?.name || "contato"}`;
+  $("#emoji-modal-subtitle").textContent = targetId === "me"
+    ? "Aparece no seu pin, nas listas e no chat."
+    : "Só você vê essa escolha. Aparece no pin, nas listas e no chat.";
+  $("#emoji-grid").innerHTML = CONTACT_EMOJIS.map((emoji) =>
+    `<button type="button" class="emoji-cell" data-emoji="${emoji}" aria-label="Escolher ${emoji}">${emoji}</button>`).join("");
+  $$("#emoji-grid [data-emoji]").forEach((btn) =>
+    btn.addEventListener("click", () => saveEmojiChoice(btn.dataset.emoji)));
+  $("#emoji-modal").hidden = false;
+}
+function closeEmojiPicker() { $("#emoji-modal").hidden = true; state.emojiTargetId = null; }
+$("#btn-close-emoji").addEventListener("click", closeEmojiPicker);
+$("#btn-clear-emoji").addEventListener("click", () => saveEmojiChoice(null));
+$("#btn-my-emoji").addEventListener("click", () => openEmojiPicker("me"));
+$("#emoji-modal").addEventListener("click", (e) => { if (e.target.id === "emoji-modal") closeEmojiPicker(); });
+
+async function saveEmojiChoice(emoji) {
+  const targetId = state.emojiTargetId;
+  closeEmojiPicker();
+  if (!targetId) return;
+  try {
+    if (mode === "demo") {
+      if (targetId === "me") state.myEmoji = emoji;
+      else if (emoji) state.contactEmojis.set(targetId, emoji);
+      else state.contactEmojis.delete(targetId);
+      saveJSON("bc_emojis", { me: state.myEmoji, contacts: Object.fromEntries(state.contactEmojis) });
+    } else if (targetId === "me") {
+      const { error } = await sb.from("profiles").update({ emoji }).eq("id", state.user.id);
+      if (error) throw error;
+      state.myEmoji = emoji;
+      if (state.profile) state.profile.emoji = emoji;
+    } else if (emoji) {
+      const { error } = await sb.from("contact_emojis").upsert(
+        { owner_id: state.user.id, contact_id: targetId, emoji },
+        { onConflict: "owner_id,contact_id" });
+      if (error) throw error;
+      state.contactEmojis.set(targetId, emoji);
+    } else {
+      const { error } = await sb.from("contact_emojis").delete()
+        .eq("owner_id", state.user.id).eq("contact_id", targetId);
+      if (error) throw error;
+      state.contactEmojis.delete(targetId);
+    }
+    toast(emoji ? `Emoji ${emoji} salvo!` : "Emoji removido.");
+    renderPeople(); syncMarkers(); renderMessages();
+  } catch (err) {
+    toast(friendlyError(err, "Não consegui salvar o emoji. Se o banco ainda não foi atualizado (migration-002), avisa o Vitor."), true);
+  }
 }
 
 async function acceptFriend(id) {
@@ -505,8 +735,16 @@ function addMessage(msg, { persistDemo = true } = {}) {
   state.messages = state.messages.slice(-200);
   if (mode === "demo" && persistDemo) saveJSON("bc_messages", state.messages);
   renderMessages();
-  if (state.activeScreen !== "chat" && msg.from !== "me" && msg.from !== state.user?.id) {
-    state.unread++; renderBadge();
+  if (msg.from !== "me" && msg.from !== state.user?.id && msg.type !== "system") {
+    if (mode === "demo") {
+      if (state.activeScreen !== "chat") { state.unread++; renderBadge(); }
+    } else if (msg.circleId && msg.circleId !== state.activeCircleId) {
+      state.unreadByCircle.set(msg.circleId, (state.unreadByCircle.get(msg.circleId) || 0) + 1);
+      renderBadge(); renderCircleList();
+    } else if (state.activeScreen !== "chat" && msg.circleId) {
+      state.unreadByCircle.set(msg.circleId, (state.unreadByCircle.get(msg.circleId) || 0) + 1);
+      renderBadge(); renderCircleList();
+    }
   }
 }
 function renderMessages() {
@@ -515,7 +753,10 @@ function renderMessages() {
     const mine = m.from === "me" || (state.user && m.from === state.user.id);
     const senderName = m.senderName || personById(m.from)?.name ||
       state.profilesById.get(m.from)?.display_name || "Amigo";
-    const who = mine ? "" : `<span class="who">${esc(senderName)}</span>`;
+    const senderPerson = personById(m.from);
+    const senderEmoji = mine ? state.myEmoji
+      : (senderPerson ? emojiFor(senderPerson) : state.profilesById.get(m.from)?.emoji);
+    const who = mine ? "" : `<span class="who">${senderEmoji ? esc(senderEmoji) + " " : ""}${esc(senderName)}</span>`;
     if (m.type === "sticker") {
       const body = m.sticker.kind === "img"
         ? `<img src="${m.sticker.src}" alt="Figurinha">`
@@ -541,12 +782,20 @@ $("#chat-form").addEventListener("submit", async (e) => {
     return;
   }
   if (!state.activeCircleId) { toast("Você ainda não está em nenhum círculo.", true); return; }
+  const send = () => sb.from("messages")
+    .insert({ circle_id: state.activeCircleId, sender_id: state.user.id, body: text })
+    .select("id, circle_id, sender_id, body, created_at").single();
   try {
-    const { data, error } = await sb.from("messages")
-      .insert({ circle_id: state.activeCircleId, sender_id: state.user.id, body: text })
-      .select("id, circle_id, sender_id, body, created_at").single();
+    let { data, error } = await send();
+    if (error) {
+      // Círculo pode estar desatualizado (ex.: merge de círculos): recarrega e tenta 1x.
+      await loadSocialData();
+      ({ data, error } = await send());
+    }
     if (error) throw error;
     addMessage(rowToMessage(data));
+    updateCirclePreview(rowToMessage(data));
+    markCircleRead(state.activeCircleId); renderBadge();
   } catch (err) {
     $("#chat-input").value = text;
     toast(friendlyError(err, "Mensagem não enviada. Tenta de novo?"), true);
@@ -554,7 +803,7 @@ $("#chat-form").addEventListener("submit", async (e) => {
 });
 function rowToMessage(row) {
   return {
-    id: row.id, from: row.sender_id, type: "text", text: row.body,
+    id: row.id, from: row.sender_id, type: "text", text: row.body, circleId: row.circle_id,
     ts: new Date(row.created_at).getTime(),
     senderName: state.profilesById.get(row.sender_id)?.display_name,
   };
@@ -722,7 +971,8 @@ async function enterApp() {
   const row = Array.isArray(mine) ? mine[0] : mine;
   state.myCircleId = row?.circle_id || null;
   state.myInviteToken = row?.invite_token || null;
-  state.activeCircleId = state.activeCircleId || state.myCircleId;
+  state.activeCircleId = state.activeCircleId ||
+    loadJSON("pb_active_circle", null) || state.myCircleId;
 
   // Convite guardado (link aberto antes do login) entra agora.
   const token = pendingInviteToken();
@@ -743,8 +993,42 @@ async function enterApp() {
   await loadSocialData();
   subscribeRealtime();
   if (iAmSharing()) startWatchingLocation();
-  fitMapToPeople();
+  // Mapa abre na minha localização (sem precisar clicar no botão).
+  setFollowMe(true);
+  requestMyPosition({ center: true, silent: true });
+  await maybeShowLocationPrompt();
 }
+
+// Popup de ativar localização: primeira abertura logado, compartilhamento
+// desligado, sem insistir (dispensa vale 7 dias) e sem mostrar se a
+// permissão do navegador já estiver concedida ou se já estiver ativado.
+async function maybeShowLocationPrompt() {
+  if (iAmSharing() || state.sharing.enabled) return;
+  const dismissedAt = Number(loadJSON("pb_location_prompt_dismissed_at", 0)) || 0;
+  if (Date.now() - dismissedAt < 7 * 24 * 3600_000) return;
+  try {
+    const perm = await navigator.permissions?.query({ name: "geolocation" });
+    if (perm?.state === "granted") return;
+  } catch { /* navegador sem Permissions API: mostra o popup */ }
+  $("#location-modal").hidden = false;
+}
+$("#btn-dismiss-location").addEventListener("click", () => {
+  saveJSON("pb_location_prompt_dismissed_at", Date.now());
+  $("#location-modal").hidden = true;
+});
+$("#btn-enable-location").addEventListener("click", async () => {
+  $("#location-modal").hidden = true;
+  state.sharing.enabled = true;
+  if (state.sharing.precision === "pausada") state.sharing.precision = "precisa";
+  syncSharingUI(); syncMarkers();
+  setFollowMe(true);
+  requestMyPosition({ center: true });
+  if (mode === "real") await applySharingToBackend();
+  else persistSharing();
+});
+$("#location-modal").addEventListener("click", (e) => {
+  if (e.target.id === "location-modal") $("#btn-dismiss-location").click();
+});
 
 function syncSharingFromProfile() {
   if (!state.profile) return;
@@ -753,6 +1037,7 @@ function syncSharingFromProfile() {
     precision: state.profile.precision_mode || "precisa",
   };
   state.me.name = state.profile.display_name;
+  state.myEmoji = state.profile.emoji || null;
   syncSharingUI();
   $("#my-code").textContent = state.profile.invite_code;
   $("#account-card").hidden = false;
@@ -763,21 +1048,36 @@ function syncSharingFromProfile() {
 async function loadSocialData() {
   if (!sb || !state.user) return;
   const uid = state.user.id;
-  const [profilesRes, friendshipsRes, locationsRes, membershipsRes] = await Promise.all([
-    sb.from("profiles").select("id, display_name, invite_code, avatar_color, sharing_enabled, precision_mode"),
+  let profilesQuery = sb.from("profiles")
+    .select("id, display_name, invite_code, avatar_color, sharing_enabled, precision_mode, emoji");
+  const [profilesRes0, friendshipsRes, locationsRes, membershipsRes, contactEmojisRes] = await Promise.all([
+    profilesQuery,
     sb.from("friendships").select("requester_id, addressee_id, status, created_at")
       .or(`requester_id.eq.${uid},addressee_id.eq.${uid}`),
     sb.from("locations").select("user_id, lat, lng, accuracy_m, updated_at"),
     sb.from("circle_members")
       .select("circle_id, user_id, circles(id, owner_id, name, created_at)"),
+    // Tabela nova (migration-002): se ainda não existir, segue sem emojis.
+    sb.from("contact_emojis").select("contact_id, emoji").eq("owner_id", uid),
   ]);
+  let profilesRes = profilesRes0;
+  if (profilesRes.error) { // banco ainda sem a coluna emoji
+    profilesRes = await sb.from("profiles")
+      .select("id, display_name, invite_code, avatar_color, sharing_enabled, precision_mode");
+  }
   for (const res of [profilesRes, friendshipsRes, locationsRes, membershipsRes]) {
     if (res.error) throw res.error;
+  }
+  if (!contactEmojisRes.error) {
+    state.contactEmojis = new Map((contactEmojisRes.data || []).map((r) => [r.contact_id, r.emoji]));
   }
 
   state.profilesById = new Map((profilesRes.data || []).map((p) => [p.id, p]));
   const myProfile = state.profilesById.get(uid);
-  if (myProfile) { state.profile = { ...state.profile, ...myProfile }; }
+  if (myProfile) {
+    state.profile = { ...state.profile, ...myProfile };
+    state.myEmoji = myProfile.emoji || null;
+  }
 
   const locationsByUser = new Map((locationsRes.data || []).map((l) => [l.user_id, l]));
   state.people = (friendshipsRes.data || []).map((f) => {
@@ -791,6 +1091,7 @@ async function loadSocialData() {
       name: profile.display_name || "Amigo",
       code: profile.invite_code || "",
       color: profile.avatar_color || pickColor(otherId),
+      emoji: profile.emoji || null,
       status,
       // RLS já filtra, mas reforçamos a regra aqui também:
       lat: status === "mutual" && profile.sharing_enabled && loc ? loc.lat : null,
@@ -812,32 +1113,126 @@ async function loadSocialData() {
     .filter((c) => c.memberIds.includes(uid))
     .sort((a, b) => (a.id === state.myCircleId ? -1 : b.id === state.myCircleId ? 1
       : String(a.created_at).localeCompare(String(b.created_at))));
-  if (!state.circles.some((c) => c.id === state.activeCircleId)) {
-    state.activeCircleId = state.myCircleId || state.circles[0]?.id || null;
+  await loadCirclePreviews();
+  const activeCircleNow = state.circles.find((c) => c.id === state.activeCircleId);
+  if (!activeCircleNow ||
+      (!state.didPickDefaultCircle && activeCircleNow.memberIds.length <= 1 &&
+       state.circles.some((c) => c.memberIds.length > 1))) {
+    // Primeira carga: nunca abrir num círculo solo/vazio se já existe
+    // conversa compartilhada (era o caso Vitor/bibia).
+    state.activeCircleId = pickDefaultCircleId();
   }
-  renderCirclePicker();
+  state.didPickDefaultCircle = true;
+  if (state.activeCircleId) saveJSON("pb_active_circle", state.activeCircleId);
+  renderCircleList();
   renderPeople();
   syncMarkers();
   await loadMessages();
 }
 
-function renderCirclePicker() {
-  const picker = $("#circle-picker");
-  const select = $("#circle-select");
-  picker.hidden = state.circles.length <= 1;
-  select.innerHTML = state.circles.map((c) => {
-    const ownerName = c.owner_id === state.user?.id
-      ? "Meu círculo"
-      : `Círculo de ${state.profilesById.get(c.owner_id)?.display_name || "amigo"}`;
-    return `<option value="${c.id}"${c.id === state.activeCircleId ? " selected" : ""}>${esc(ownerName)}</option>`;
-  }).join("");
+// Conversa padrão: a que teve mensagem mais recente; senão a com mais
+// membros; senão meu círculo. (Evita falar num círculo vazio enquanto a
+// conversa de verdade está em outro — causa do "mandou oi e não chegou".)
+function pickDefaultCircleId() {
+  if (!state.circles.length) return null;
+  const withPreview = state.circles
+    .filter((c) => state.circlePreviews.has(c.id))
+    .sort((a, b) => state.circlePreviews.get(b.id).ts - state.circlePreviews.get(a.id).ts);
+  if (withPreview.length) return withPreview[0].id;
+  const byMembers = [...state.circles]
+    .sort((a, b) => b.memberIds.length - a.memberIds.length);
+  if (byMembers[0].memberIds.length > 1) return byMembers[0].id;
+  return state.myCircleId || state.circles[0].id;
 }
-$("#circle-select").addEventListener("change", async (e) => {
-  state.activeCircleId = e.target.value;
-  state.unread = 0; renderBadge();
-  renderChatMembers();
+
+async function loadCirclePreviews() {
+  if (!state.circles.length) { state.circlePreviews = new Map(); return; }
+  const ids = state.circles.map((c) => c.id);
+  const { data, error } = await sb.from("messages")
+    .select("id, circle_id, sender_id, body, created_at")
+    .in("circle_id", ids)
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) { console.error(error); return; }
+  const previews = new Map();
+  const lastRead = loadJSON("pb_chat_last_read", {});
+  const unread = new Map();
+  for (const row of data || []) {
+    if (!previews.has(row.circle_id)) {
+      previews.set(row.circle_id, {
+        text: row.body, ts: new Date(row.created_at).getTime(),
+        senderName: state.profilesById.get(row.sender_id)?.display_name,
+      });
+    }
+    const isUnread = row.sender_id !== state.user.id &&
+      new Date(row.created_at).getTime() > (lastRead[row.circle_id] || 0) &&
+      !(state.activeScreen === "chat" && row.circle_id === state.activeCircleId);
+    if (isUnread) unread.set(row.circle_id, (unread.get(row.circle_id) || 0) + 1);
+  }
+  state.circlePreviews = previews;
+  // Não zera badge de mensagem que chegou via Realtime nesta sessão.
+  for (const [id, n] of unread) {
+    state.unreadByCircle.set(id, Math.max(n, state.unreadByCircle.get(id) || 0));
+  }
+  renderBadge();
+}
+function updateCirclePreview(msg) {
+  if (!msg.circleId) return;
+  state.circlePreviews.set(msg.circleId, {
+    text: msg.text, ts: msg.ts,
+    senderName: msg.senderName || state.profilesById.get(msg.from)?.display_name,
+  });
+  renderCircleList();
+}
+function circleTitle(circle) {
+  const others = (circle.memberIds || []).filter((id) => id !== state.user?.id);
+  if (!others.length) return "Meu círculo (só você por enquanto)";
+  const names = others.map((id) => {
+    const person = personById(id);
+    const emoji = person ? emojiFor(person) : state.profilesById.get(id)?.emoji;
+    const name = person?.name || state.profilesById.get(id)?.display_name || "Amigo";
+    return (emoji ? emoji + " " : "") + name;
+  });
+  return names.join(", ");
+}
+function renderCircleList() {
+  const box = $("#circle-list");
+  if (!box) return;
+  if (mode === "demo" || !state.circles.length) { box.innerHTML = ""; return; }
+  const sorted = [...state.circles].sort((a, b) => {
+    const ta = state.circlePreviews.get(a.id)?.ts || 0;
+    const tb = state.circlePreviews.get(b.id)?.ts || 0;
+    return tb - ta || b.memberIds.length - a.memberIds.length;
+  });
+  box.innerHTML = sorted.map((c) => {
+    const preview = state.circlePreviews.get(c.id);
+    const unread = state.unreadByCircle.get(c.id) || 0;
+    const previewText = preview
+      ? `${preview.senderName ? esc(preview.senderName.split(" ")[0]) + ": " : ""}${esc(preview.text)}`
+      : "Nenhuma mensagem ainda";
+    return `<button type="button" class="circle-item${c.id === state.activeCircleId ? " active" : ""}" data-circle="${c.id}">
+      <span class="circle-item-main">
+        <strong>${esc(circleTitle(c))}</strong>
+        <span class="muted small circle-preview">${previewText}</span>
+      </span>
+      ${unread ? `<span class="circle-unread">${unread > 9 ? "9+" : unread}</span>` : ""}
+    </button>`;
+  }).join("");
+  $$("#circle-list [data-circle]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      state.activeCircleId = btn.dataset.circle;
+      saveJSON("pb_active_circle", state.activeCircleId);
+      markCircleRead(state.activeCircleId);
+      renderBadge(); renderCircleList(); renderChatMembers();
+      await loadMessages();
+    }));
+}
+async function refreshChat() {
+  await loadCirclePreviews();
+  renderCircleList();
   await loadMessages();
-});
+  if (state.activeCircleId) { markCircleRead(state.activeCircleId); renderBadge(); renderCircleList(); }
+}
 
 async function loadMessages() {
   if (!state.activeCircleId) { state.messages = []; renderMessages(); return; }
@@ -852,6 +1247,7 @@ async function loadMessages() {
   }
   const localStickers = state.messages.filter((m) => m.type === "sticker");
   state.messages = (data || []).reverse().map(rowToMessage).concat(localStickers);
+  if (state.activeScreen === "chat") markCircleRead(state.activeCircleId);
   renderMessages();
 }
 
@@ -882,11 +1278,32 @@ function subscribeRealtime() {
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => {
       const row = payload.new;
       if (!row || row.sender_id === state.user.id) return;
-      if (row.circle_id === state.activeCircleId) {
-        addMessage(rowToMessage(row));
-      } else if (state.circles.some((c) => c.id === row.circle_id)) {
-        state.unread++; renderBadge();
+      if (!state.circles.some((c) => c.id === row.circle_id)) {
+        scheduleReload(); // círculo novo para mim: recarrega tudo
+        return;
       }
+      const msg = rowToMessage(row);
+      updateCirclePreview(msg);
+      if (row.circle_id === state.activeCircleId && state.activeScreen === "chat") {
+        addMessage(msg);
+        markCircleRead(row.circle_id); renderBadge(); renderCircleList();
+      } else if (row.circle_id === state.activeCircleId) {
+        addMessage(msg); // addMessage cuida do badge por círculo
+      } else {
+        state.unreadByCircle.set(row.circle_id,
+          (state.unreadByCircle.get(row.circle_id) || 0) + 1);
+        renderBadge(); renderCircleList();
+        const sender = state.profilesById.get(row.sender_id)?.display_name || "Alguém";
+        toast(`💬 ${sender}: ${row.body.slice(0, 60)}`);
+      }
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "contact_emojis" }, (payload) => {
+      const row = payload.new && Object.keys(payload.new).length ? payload.new : null;
+      const contactId = row?.contact_id || payload.old?.contact_id;
+      if (!contactId) return;
+      if (payload.eventType === "DELETE" || !row) state.contactEmojis.delete(contactId);
+      else state.contactEmojis.set(contactId, row.emoji);
+      renderPeople(); syncMarkers();
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "friendships" }, scheduleReload)
     .on("postgres_changes", { event: "*", schema: "public", table: "circle_members" }, scheduleReload)
@@ -896,6 +1313,7 @@ function subscribeRealtime() {
       const person = personById(row.id);
       if (person) {
         person.name = row.display_name || person.name;
+        person.emoji = row.emoji || null;
         if (!row.sharing_enabled || row.precision_mode === "pausada") { person.lat = null; person.lng = null; }
         syncMarkers(); renderPeople();
       }
@@ -1058,6 +1476,7 @@ $("#btn-copy-invite").addEventListener("click", async () => {
 $("#btn-sign-out").addEventListener("click", async () => {
   stopWatchingLocation();
   if (realtimeChannel) { await sb.removeChannel(realtimeChannel); realtimeChannel = null; }
+  try { localStorage.removeItem("pb_active_circle"); } catch { /* ok */ }
   await sb.auth.signOut();
   location.reload();
 });
@@ -1087,7 +1506,10 @@ setInterval(() => {
   if (mode === "real" && state.user && state.profile && !document.hidden) scheduleReload();
 }, 60000);
 document.addEventListener("visibilitychange", () => {
-  if (mode === "real" && state.user && state.profile && !document.hidden) scheduleReload();
+  if (mode === "real" && state.user && state.profile && !document.hidden) {
+    scheduleReload();
+    if (state.activeScreen === "chat") refreshChat().catch((err) => console.error(err));
+  }
 });
 
 // ---------- Início ----------
@@ -1100,6 +1522,9 @@ async function init() {
     renderPeople();
     renderMessages();
     initMap();
+    setFollowMe(true);
+    requestMyPosition({ center: true, silent: true });
+    maybeShowLocationPrompt();
   } else {
     setAppVisible(false);
     try {

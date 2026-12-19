@@ -32,9 +32,15 @@ Tempo estimado: ~10 minutos. Custo: R$ 0 no plano gratuito.
    e revise — o script pode ser rodado de novo sem duplicar nada.
 
 Isso cria: `profiles`, `friendships`, `locations` (só a última posição,
-sem histórico), `circles`, `circle_members`, `messages`, as políticas de
-Row Level Security (localização só entre amigos mútuos com compartilhamento
-ligado), as funções de convite e o Realtime.
+sem histórico), `circles`, `circle_members`, `messages`, `contact_emojis`,
+as políticas de Row Level Security (localização só entre amigos mútuos com
+compartilhamento ligado), as funções de convite e o Realtime.
+
+> **Banco já existia antes dos ajustes de uso real?** Rode também
+> [`supabase/migration-002.sql`](supabase/migration-002.sql) no SQL Editor
+> (emojis dos contatos + chat unificado: mescla círculos duplicados com os
+> mesmos membros, juntando as mensagens divididas numa conversa só).
+> É idempotente — pode rodar de novo sem duplicar nada.
 
 ## 3. Configurar o login por link mágico
 

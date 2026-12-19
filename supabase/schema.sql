@@ -28,6 +28,8 @@ create table if not exists public.profiles (
   invite_code     text not null unique
                     check (invite_code ~ '^[a-z0-9._-]+#[0-9]{4}$'),
   avatar_color    text not null default '#0b8573',
+  -- Emoji que a própria pessoa escolheu para si (pin/listas/chat).
+  emoji           text check (emoji is null or char_length(emoji) between 1 and 16),
   -- Compartilhar localização é opt-in: nasce desligado.
   sharing_enabled boolean not null default false,
   precision_mode  text not null default 'precisa'
@@ -98,6 +100,16 @@ create table if not exists public.messages (
 
 create index if not exists messages_circle_created_idx
   on public.messages (circle_id, created_at desc);
+
+-- Emoji que EU escolhi para cada contato (privado: só o owner lê/escreve).
+create table if not exists public.contact_emojis (
+  owner_id   uuid not null references public.profiles (id) on delete cascade,
+  contact_id uuid not null references public.profiles (id) on delete cascade,
+  emoji      text not null check (char_length(emoji) between 1 and 16),
+  created_at timestamptz not null default now(),
+  primary key (owner_id, contact_id),
+  check (owner_id <> contact_id)
+);
 
 -- ----------------------------------------------------------------------------
 -- Funções auxiliares (SECURITY DEFINER para evitar recursão de RLS)
@@ -267,8 +279,9 @@ end;
 $$;
 
 -- Aceitar um pedido de amizade recebido (fluxo "adicionar por código").
--- Além de aceitar, coloca cada um no círculo do outro, para os dois
--- já caírem no chat um do outro.
+-- UM círculo só: quem aceita entra no círculo de quem convidou. (Antes
+-- cada um entrava no círculo do outro e a conversa se dividia entre dois
+-- círculos idênticos — ver supabase/migration-002.sql.)
 create or replace function public.accept_friendship(p_requester_id uuid)
 returns void
 language plpgsql
@@ -277,8 +290,7 @@ set search_path = public
 as $$
 declare
   v_uid uuid := auth.uid();
-  v_my_circle uuid;
-  v_their_circle uuid;
+  v_circle uuid;
 begin
   if v_uid is null then
     raise exception 'Faça login para continuar.';
@@ -294,11 +306,10 @@ begin
     raise exception 'Pedido não encontrado (talvez já tenha sido aceito ou cancelado).';
   end if;
 
-  v_my_circle := public.ensure_circle_for(v_uid);
-  v_their_circle := public.ensure_circle_for(p_requester_id);
+  v_circle := public.ensure_circle_for(p_requester_id);
 
   insert into public.circle_members (circle_id, user_id)
-  values (v_my_circle, p_requester_id), (v_their_circle, v_uid)
+  values (v_circle, v_uid)
   on conflict (circle_id, user_id) do nothing;
 end;
 $$;
@@ -313,6 +324,7 @@ alter table public.locations      enable row level security;
 alter table public.circles        enable row level security;
 alter table public.circle_members enable row level security;
 alter table public.messages       enable row level security;
+alter table public.contact_emojis enable row level security;
 
 -- profiles: autenticado lê perfis (necessário para achar por código e
 -- mostrar nomes no chat/mapa); só cria/edita o próprio. Sem delete.
@@ -490,12 +502,39 @@ create policy "messages_insert_member"
   with check (sender_id = auth.uid()
               and public.is_circle_member(circle_id, auth.uid()));
 
+-- contact_emojis: só o dono da escolha lê/escreve os próprios emojis.
+drop policy if exists "contact_emojis_select_own" on public.contact_emojis;
+create policy "contact_emojis_select_own"
+  on public.contact_emojis for select
+  to authenticated
+  using (owner_id = auth.uid());
+
+drop policy if exists "contact_emojis_insert_own" on public.contact_emojis;
+create policy "contact_emojis_insert_own"
+  on public.contact_emojis for insert
+  to authenticated
+  with check (owner_id = auth.uid());
+
+drop policy if exists "contact_emojis_update_own" on public.contact_emojis;
+create policy "contact_emojis_update_own"
+  on public.contact_emojis for update
+  to authenticated
+  using (owner_id = auth.uid())
+  with check (owner_id = auth.uid());
+
+drop policy if exists "contact_emojis_delete_own" on public.contact_emojis;
+create policy "contact_emojis_delete_own"
+  on public.contact_emojis for delete
+  to authenticated
+  using (owner_id = auth.uid());
+
 -- ----------------------------------------------------------------------------
 -- Grants (a anon key sozinha não lê nada: tudo exige login)
 -- ----------------------------------------------------------------------------
 
 revoke all on public.profiles, public.friendships, public.locations,
-              public.circles, public.circle_members, public.messages
+              public.circles, public.circle_members, public.messages,
+              public.contact_emojis
   from anon;
 
 grant select, insert, update          on public.profiles       to authenticated;
@@ -503,6 +542,7 @@ grant select, insert, update, delete  on public.friendships    to authenticated;
 grant select, insert, update, delete  on public.locations      to authenticated;
 grant select, insert, delete          on public.circle_members to authenticated;
 grant select, insert                  on public.messages       to authenticated;
+grant select, insert, update, delete  on public.contact_emojis to authenticated;
 
 -- circles: SELECT por coluna, SEM invite_token. Assim, mesmo um membro do
 -- círculo não consegue ler o token e convidar gente por conta própria;
@@ -539,6 +579,7 @@ alter table public.messages       replica identity full;
 alter table public.friendships    replica identity full;
 alter table public.circle_members replica identity full;
 alter table public.profiles       replica identity full;
+alter table public.contact_emojis replica identity full;
 
 do $$
 begin
@@ -570,4 +611,12 @@ begin
 exception when duplicate_object then null;
 end $$;
 
+do $$
+begin
+  alter publication supabase_realtime add table public.contact_emojis;
+exception when duplicate_object then null;
+end $$;
+
 -- Fim. Próximo passo: SETUP.md (Auth → URL Configuration e config.js).
+-- Banco já existente (criado antes dos ajustes)? Rode também
+-- supabase/migration-002.sql (emojis + mescla de círculos duplicados).
