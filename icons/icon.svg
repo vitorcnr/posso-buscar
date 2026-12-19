@@ -1,1 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0a84ff"/><path d="M256 72c-72 0-130 57-130 128 0 96 130 240 130 240s130-144 130-240c0-71-58-128-130-128z" fill="#fff"/><circle cx="256" cy="200" r="58" fill="#0a84ff"/><path d="M196 200h120M256 140v120" stroke="#fff" stroke-width="26" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#17bebb"/>
+      <stop offset="1" stop-color="#0b8573"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <circle cx="96" cy="104" r="34" fill="#ffd66e" opacity=".85"/>
+  <circle cx="428" cy="150" r="20" fill="#ff9ebb" opacity=".9"/>
+  <circle cx="408" cy="404" r="28" fill="#ffd66e" opacity=".55"/>
+  <!-- pin-balão com anel de figurinha -->
+  <path d="M256 442s-138-118-138-232a138 138 0 0 1 276 0c0 114-138 232-138 232Z"
+        fill="#ffffff" stroke="#ffffff" stroke-width="26" stroke-linejoin="round"/>
+  <path d="M256 442s-138-118-138-232a138 138 0 0 1 276 0c0 114-138 232-138 232Z" fill="#ffffff"/>
+  <!-- coração coral no centro do pin -->
+  <path d="M256 292s-74-48-74-98c0-26 20-44 43-44 14 0 26 8 31 19 5-11 17-19 31-19 23 0 43 18 43 44 0 50-74 98-74 98Z" fill="#ff7a66"/>
+  <!-- brilhos -->
+  <path d="M118 300l7 18 18 7-18 7-7 18-7-18-18-7 18-7z" fill="#fff1d6"/>
+  <path d="M392 268l5 13 13 5-13 5-5 13-5-13-13-5 13-5z" fill="#ffffff" opacity=".9"/>
+</svg>

@@ -2,7 +2,7 @@
 
 Protótipo de um app inspirado no **Buscar (Find My)** do iPhone, com **chat integrado** e **figurinhas** estilo WhatsApp/Telegram. É um **PWA** (app web instalável na tela inicial), feito em HTML/CSS/JS puro, sem etapa de build — pronto para publicar no GitHub Pages.
 
-> ⚠️ **É um protótipo:** os amigos, as localizações e as mensagens são **simulados** neste aparelho. Não há contas nem servidor ainda. A única localização real é a sua, se você tocar em “Minha localização” e autorizar.
+> ⚠️ **Dois modos:** sem backend configurado, o app roda em **modo demonstração** (amigos, localizações e mensagens simulados neste aparelho). Com o Supabase configurado (veja [SETUP.md](SETUP.md)), ele vira o **MVP testável com amigos**: contas por link mágico, localização real só entre amigos mútuos e chat do círculo em tempo real.
 
 ## A ideia
 
@@ -11,7 +11,7 @@ Protótipo de um app inspirado no **Buscar (Find My)** do iPhone, com **chat int
 - Ao virar amigo mútuo, a pessoa **entra automaticamente no chat do círculo**, junto com todos os seus outros amigos mútuos — sem precisar criar grupo manualmente.
 - No chat dá para mandar texto e **figurinhas**, incluindo as suas: toque em 😊 → “＋ Minhas figurinhas” e envie os arquivos `.webp`, `.png` ou `.jpg` que você usa no WhatsApp/Telegram. Elas ficam salvas neste aparelho.
 
-## O que funciona neste protótipo
+## O que funciona no modo demonstração (sem backend)
 
 - Mapa em tela cheia (Leaflet + OpenStreetMap) com pins dos amigos mútuos se movendo em tempo real (simulação), distância e “visto há X”. Se o mapa não carregar (offline), aparece um mapa de reserva com as posições aproximadas.
 - Botão “Minha localização” usando a Geolocation API (só com a sua permissão).
@@ -20,6 +20,30 @@ Protótipo de um app inspirado no **Buscar (Find My)** do iPhone, com **chat int
 - Aba **Chat**: mensagens simuladas dos amigos, enviar texto, gaveta de figurinhas (exemplos embutidos + upload das suas), histórico e figurinhas salvos localmente (`localStorage`).
 - Visual mobile-first estilo iOS, com abas Mapa / Pessoas / Chat e modo escuro seguindo o sistema (`prefers-color-scheme`).
 - Instalável na tela inicial (manifest + service worker com cache do app para abrir offline).
+
+## MVP testável com amigos (Supabase)
+
+Com o backend ligado, o app ganha contas e dados de verdade, mantendo o
+frontend estático no GitHub Pages:
+
+- **Login sem senha** por link mágico no e-mail; no primeiro acesso a pessoa
+  escolhe o nome e ganha um código de convite (`nome#1234`) e um círculo.
+- **Convite por link** (`?convite=TOKEN`): quem abre, entra e aceita já vira
+  amigo mútuo do dono e entra no chat do círculo dele. Também dá para
+  adicionar pelo código e aceitar/recusar pedidos.
+- **Localização real em tempo real** (Realtime) só entre amigos mútuos que
+  ligarem o compartilhamento — consentimento separado de entrar no chat.
+  Pausar/desligar apaga a posição do servidor; precisão aproximada arredonda
+  ~1 km antes de enviar; só a última posição é guardada, sem histórico.
+- **Chat básico do círculo** com histórico e mensagens em tempo real
+  (seletor quando a pessoa participa de mais de um círculo).
+- **Figurinhas continuam locais** neste MVP (não sincronizam ainda).
+- A regra mútua é imposta no servidor com **Row Level Security** — veja
+  [`supabase/schema.sql`](supabase/schema.sql).
+
+Para ligar: siga o passo a passo em **[SETUP.md](SETUP.md)** (criar projeto
+gratuito no Supabase, rodar o `schema.sql`, configurar as URLs de login e
+preencher o `config.js`).
 
 ## Como rodar localmente
 
@@ -93,12 +117,16 @@ Para sair do protótipo, o caminho mais simples é um backend gerenciado com tem
 
 ```
 posso-buscar/
-├── index.html            # telas: Mapa, Pessoas, Chat
-├── styles.css            # visual estilo iOS + modo escuro
-├── app.js                # simulação, mapa, chat, figurinhas
+├── index.html            # telas: Mapa, Pessoas, Chat, Login, Perfil
+├── styles.css            # design system "figurinha entre amigos" (DESIGN.md)
+├── app.js                # modo demo + modo real (Supabase), mapa, chat
+├── config.js             # URL + anon key do Supabase (vazio = modo demo)
+├── supabase/schema.sql   # tabelas, RLS, RPCs de convite, Realtime
+├── SETUP.md              # passo a passo para ligar o backend
+├── DESIGN.md             # design system documentado
 ├── manifest.webmanifest  # instalação como PWA
 ├── sw.js                 # service worker (cache offline do app)
-├── icons/                # icon-192.png e icon-512.png
+├── icons/                # icon.svg (+ PNGs antigos)
 └── README.md
 ```
 
