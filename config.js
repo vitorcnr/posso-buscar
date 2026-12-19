@@ -16,6 +16,6 @@
 // Enquanto os dois campos estiverem vazios, o app roda em MODO
 // DEMONSTRAÇÃO (amigos e mensagens simulados), igual ao protótipo.
 window.POSSO_BUSCAR_CONFIG = {
-  supabaseUrl: "",
-  supabaseAnonKey: "",
+  supabaseUrl: "https://gtjsxxyzkmfzvmoraoxf.supabase.co",
+  supabaseAnonKey: "sb_publishable_HgUmcfDpjOK70SiU6MzlMA_vrGdeoL5",
 };
