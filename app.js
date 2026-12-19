@@ -18,8 +18,10 @@
  *   - "pending_in"  : a pessoa te convidou, aguardando você aceitar.
  * Pendentes NUNCA veem localização. No modo real essa regra é imposta no
  * servidor (RLS na tabela locations), nunca só nesta interface.
- * Entrar no chat de um círculo NÃO expõe localização: chat é do círculo,
- * localização é só entre pares mútuos.
+ * CHAT GERAL: uma conversa só para todo mundo que criar perfil, mesmo
+ * sem amizade mútua entre todos (uso pessoal, só amigos do dono).
+ * Entrar no chat NÃO expõe localização: localização é só entre pares
+ * mútuos com compartilhamento ligado.
  */
 
 // ---------- Configuração / modo ----------
@@ -115,10 +117,9 @@ const state = {
   // Modo real:
   user: null,
   profile: null,
-  myCircleId: null,
-  myInviteToken: null,
-  circles: [],            // [{id, owner_id, name, memberIds:[...] }]
-  activeCircleId: null,
+  globalCircleId: null,   // o único chat (geral, para todo mundo com perfil)
+  myInviteCode: null,
+  chatMemberIds: [],      // ids de todo mundo no chat geral
   profilesById: new Map(),
   // Ajustes de uso real:
   followMe: true,         // mapa acompanha minha posição até eu arrastar
@@ -126,8 +127,6 @@ const state = {
   selectedPersonId: null, // amigo focado no mapa (pin destacado)
   myEmoji: null,
   contactEmojis: new Map(), // contactId -> emoji escolhido por mim
-  unreadByCircle: new Map(),
-  circlePreviews: new Map(), // circleId -> {text, ts, senderName}
   emojiTargetId: null,    // "me" ou id do contato (popup de emoji)
 };
 const lastKnownCoords = loadJSON("pb_last_coords", null);
@@ -148,7 +147,7 @@ if (mode === "demo") {
   })));
   state.messages = loadJSON("bc_messages", null) || [
     { id: "s1", from: "system", type: "system", ts: now - 3600_000,
-      text: "Chat do círculo criado. Quem você adicionar (e aceitar) entra aqui automaticamente." },
+      text: "Chat geral: todo mundo que criar perfil entra aqui automaticamente. Localização, só entre amigos mútuos. 🔒" },
     { id: "m1", from: "maria", type: "text", ts: now - 1800_000, text: "gente, tô chegando aí 👀" },
     { id: "m2", from: "joao", type: "text", ts: now - 1700_000, text: "boa, te vi no mapa kkkk" },
     { id: "m3", from: "ana", type: "sticker", ts: now - 1600_000, sticker: { kind: "emoji", value: "🥳" } },
@@ -184,16 +183,14 @@ function showScreen(name) {
   $$(".screen").forEach((s) => s.classList.toggle("active", s.id === `screen-${name}`));
   $("#screen-title").textContent = TITLES[name];
   if (name === "chat") {
-    if (state.activeCircleId) markCircleRead(state.activeCircleId);
+    markChatRead();
     renderBadge(); scrollChat();
     if (mode === "real") refreshChat().catch((err) => console.error(err));
   }
   if (name === "mapa" && map) setTimeout(() => map.invalidateSize(), 60);
 }
 function totalUnread() {
-  let total = state.unread;
-  for (const n of state.unreadByCircle.values()) total += n;
-  return total;
+  return state.unread;
 }
 function renderBadge() {
   const b = $("#chat-badge");
@@ -201,13 +198,12 @@ function renderBadge() {
   b.hidden = total === 0;
   b.textContent = total > 9 ? "9+" : String(total);
 }
-function markCircleRead(circleId) {
-  state.unreadByCircle.delete(circleId);
-  try {
-    const lastRead = loadJSON("pb_chat_last_read", {});
-    lastRead[circleId] = Date.now();
-    saveJSON("pb_chat_last_read", lastRead);
-  } catch { /* ok */ }
+function chatLastReadKey() {
+  return state.user ? `pb_chat_last_read_${state.user.id}` : "pb_chat_last_read_demo";
+}
+function markChatRead() {
+  state.unread = 0;
+  saveJSON(chatLastReadKey(), Date.now());
 }
 function setAppVisible(visible) {
   $("#app-main").hidden = !visible;
@@ -521,23 +517,24 @@ function renderPeople() {
   renderEmojiContacts();
   renderChatMembers();
 }
-function activeCircle() {
-  return state.circles.find((c) => c.id === state.activeCircleId) || null;
-}
 function renderChatMembers() {
+  const el = $("#chat-members");
   if (mode === "demo") {
-    const mutual = mutualFriends();
-    $("#chat-members").textContent =
-      "Você" + (mutual.length ? ", " + mutual.map((p) => p.name).join(", ") : "") +
-      " · só amigos mútuos entram aqui";
+    const names = ["Você", ...state.people.map((p) => p.name)];
+    el.textContent = names.join(", ") +
+      " · chat geral: todo mundo com perfil entra; localização, só entre mútuos";
     return;
   }
-  const circle = activeCircle();
-  if (!circle) { $("#chat-members").textContent = ""; return; }
-  const names = (circle.memberIds || []).map((id) =>
+  const ids = state.chatMemberIds.length
+    ? state.chatMemberIds
+    : [...state.profilesById.keys()];
+  const names = ids.map((id) =>
     id === state.user?.id ? "Você" : (state.profilesById.get(id)?.display_name || "Amigo"));
-  $("#chat-members").textContent = names.join(", ") +
-    " · entrar no chat não expõe localização (só entre mútuos)";
+  const count = names.length;
+  el.textContent = (count
+    ? `${count} ${count === 1 ? "pessoa" : "pessoas"}: ${names.join(", ")}`
+    : "Todo mundo que criar perfil entra aqui") +
+    " · chat geral, localização só entre mútuos";
 }
 
 // ---------- Emojis dos contatos (aba Perfil) ----------
@@ -641,16 +638,13 @@ async function removeFriend(id) {
     renderPeople(); syncMarkers();
     return;
   }
-  if (!confirm(`Remover ${person?.name || "esta pessoa"}? Isso corta na hora o acesso à localização entre vocês.`)) return;
+  if (!confirm(`Remover ${person?.name || "esta pessoa"}? Isso corta na hora o acesso à localização entre vocês. (O chat geral continua para todo mundo.)`)) return;
   try {
-    // Apaga a amizade (corta a localização) e tira a pessoa do meu círculo.
+    // Apaga a amizade (corta a localização). O chat é geral: remover
+    // amigo NÃO tira ninguém dele.
     const { error } = await sb.from("friendships").delete()
       .or(`and(requester_id.eq.${state.user.id},addressee_id.eq.${id}),and(requester_id.eq.${id},addressee_id.eq.${state.user.id})`);
     if (error) throw error;
-    if (state.myCircleId) {
-      await sb.from("circle_members").delete()
-        .eq("circle_id", state.myCircleId).eq("user_id", id);
-    }
     toast("Removido. O acesso à localização foi cortado.");
     await loadSocialData();
   } catch (err) {
@@ -670,7 +664,7 @@ function makeMutualDemo(person) {
     saveJSON("bc_added_friends", savedAdded);
   }
   addMessage({ from: "system", type: "system",
-    text: `${person.name} agora é seu amigo mútuo, entrou no chat do círculo e vocês já podem ver a localização um do outro. 🎉` });
+    text: `${person.name} agora é seu amigo mútuo e vocês já podem ver a localização um do outro. 🎉 (No chat geral ela já estava.)` });
   renderPeople(); syncMarkers();
   setTimeout(() => simulateIncoming(person, "oii, entrei! já tô te vendo no mapa 📍"), 2500);
 }
@@ -736,15 +730,8 @@ function addMessage(msg, { persistDemo = true } = {}) {
   if (mode === "demo" && persistDemo) saveJSON("bc_messages", state.messages);
   renderMessages();
   if (msg.from !== "me" && msg.from !== state.user?.id && msg.type !== "system") {
-    if (mode === "demo") {
-      if (state.activeScreen !== "chat") { state.unread++; renderBadge(); }
-    } else if (msg.circleId && msg.circleId !== state.activeCircleId) {
-      state.unreadByCircle.set(msg.circleId, (state.unreadByCircle.get(msg.circleId) || 0) + 1);
-      renderBadge(); renderCircleList();
-    } else if (state.activeScreen !== "chat" && msg.circleId) {
-      state.unreadByCircle.set(msg.circleId, (state.unreadByCircle.get(msg.circleId) || 0) + 1);
-      renderBadge(); renderCircleList();
-    }
+    if (state.activeScreen === "chat") markChatRead();
+    else { state.unread++; renderBadge(); }
   }
 }
 function renderMessages() {
@@ -781,21 +768,29 @@ $("#chat-form").addEventListener("submit", async (e) => {
     maybeReply();
     return;
   }
-  if (!state.activeCircleId) { toast("Você ainda não está em nenhum círculo.", true); return; }
+  if (!state.globalCircleId) {
+    // Garante entrada no chat geral e tenta de novo (ex.: perfil novo).
+    await ensureGlobalChat().catch((err) => console.error(err));
+  }
+  if (!state.globalCircleId) {
+    $("#chat-input").value = text;
+    toast("Chat geral ainda carregando… tenta de novo em instantes.", true);
+    return;
+  }
   const send = () => sb.from("messages")
-    .insert({ circle_id: state.activeCircleId, sender_id: state.user.id, body: text })
+    .insert({ circle_id: state.globalCircleId, sender_id: state.user.id, body: text })
     .select("id, circle_id, sender_id, body, created_at").single();
   try {
     let { data, error } = await send();
     if (error) {
-      // Círculo pode estar desatualizado (ex.: merge de círculos): recarrega e tenta 1x.
+      // Id do chat pode estar desatualizado: regarante e tenta 1x.
+      await ensureGlobalChat();
       await loadSocialData();
       ({ data, error } = await send());
     }
     if (error) throw error;
     addMessage(rowToMessage(data));
-    updateCirclePreview(rowToMessage(data));
-    markCircleRead(state.activeCircleId); renderBadge();
+    markChatRead(); renderBadge();
   } catch (err) {
     $("#chat-input").value = text;
     toast(friendlyError(err, "Mensagem não enviada. Tenta de novo?"), true);
@@ -815,12 +810,12 @@ const REPLIES = [
   "chego em 10 min", "bora marcar algo esse fds?", "vi que tu tá perto daqui 👀", "👍👍",
 ];
 function simulateIncoming(person, text) {
-  if (mode !== "demo" || person.status !== "mutual") return; // pendente não participa
+  if (mode !== "demo") return; // chat geral: todo mundo com perfil participa
   addMessage({ from: person.id, type: "text", text });
 }
 function maybeReply() {
   if (mode !== "demo") return;
-  const friends = mutualFriends();
+  const friends = state.people; // chat geral, mesmo sem amizade mútua
   if (!friends.length || Math.random() < 0.35) return;
   const friend = friends[Math.floor(Math.random() * friends.length)];
   setTimeout(() => {
@@ -961,20 +956,35 @@ async function handleSession(session) {
   }
 }
 
+// Garante minha entrada no chat geral (o trigger no banco já coloca
+// perfil novo lá dentro; esta RPC é a garantia ao abrir o app e também
+// devolve meu código de convite). Fallback para a RPC antiga enquanto a
+// migration-003 não foi rodada no banco.
+async function ensureGlobalChat() {
+  const { data, error } = await sb.rpc("ensure_global_chat");
+  if (!error) {
+    const row = Array.isArray(data) ? data[0] : data;
+    state.globalCircleId = row?.circle_id || state.globalCircleId;
+    state.myInviteCode = row?.invite_code || state.profile?.invite_code || null;
+    return state.globalCircleId;
+  }
+  console.warn("ensure_global_chat indisponível (migration-003 pendente?):", error);
+  const { data: legacy, error: legacyError } = await sb.rpc("ensure_my_circle");
+  if (legacyError) throw legacyError;
+  const row = Array.isArray(legacy) ? legacy[0] : legacy;
+  state.globalCircleId = row?.circle_id || state.globalCircleId;
+  state.myInviteCode = state.profile?.invite_code || null;
+  return state.globalCircleId;
+}
+
 async function enterApp() {
   setAppVisible(true);
   showScreen(state.activeScreen || "mapa");
   initMap();
-  // Meu círculo padrão + token de convite (só o dono recebe o token).
-  const { data: mine, error } = await sb.rpc("ensure_my_circle");
-  if (error) throw error;
-  const row = Array.isArray(mine) ? mine[0] : mine;
-  state.myCircleId = row?.circle_id || null;
-  state.myInviteToken = row?.invite_token || null;
-  state.activeCircleId = state.activeCircleId ||
-    loadJSON("pb_active_circle", null) || state.myCircleId;
+  await ensureGlobalChat();
 
-  // Convite guardado (link aberto antes do login) entra agora.
+  // Convite guardado (link aberto antes do login) entra agora: vira
+  // amigo mútuo de quem convidou (o chat geral já é de todo mundo).
   const token = pendingInviteToken();
   if (token) {
     clearPendingInvite();
@@ -982,8 +992,8 @@ async function enterApp() {
       const { data: circleId, error: joinError } =
         await sb.rpc("join_circle_by_token", { p_token: token });
       if (joinError) throw joinError;
-      state.activeCircleId = circleId || state.activeCircleId;
-      toast("Você entrou no círculo! Já são amigos mútuos com quem te convidou. 🎉");
+      if (circleId) state.globalCircleId = circleId;
+      toast("Convite aceito! Vocês já são amigos mútuos. 🎉");
     } catch (err) {
       toast(friendlyError(err, "Esse convite não funcionou (talvez tenha expirado)."), true);
     }
@@ -1055,8 +1065,7 @@ async function loadSocialData() {
     sb.from("friendships").select("requester_id, addressee_id, status, created_at")
       .or(`requester_id.eq.${uid},addressee_id.eq.${uid}`),
     sb.from("locations").select("user_id, lat, lng, accuracy_m, updated_at"),
-    sb.from("circle_members")
-      .select("circle_id, user_id, circles(id, owner_id, name, created_at)"),
+    sb.from("circle_members").select("circle_id, user_id"),
     // Tabela nova (migration-002): se ainda não existir, segue sem emojis.
     sb.from("contact_emojis").select("contact_id, emoji").eq("owner_id", uid),
   ]);
@@ -1100,155 +1109,52 @@ async function loadSocialData() {
     };
   }).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 
-  // Círculos dos quais faço parte (+ membros de cada um).
-  const circlesById = new Map();
-  for (const m of membershipsRes.data || []) {
-    if (!m.circles) continue;
-    if (!circlesById.has(m.circle_id)) {
-      circlesById.set(m.circle_id, { ...m.circles, memberIds: [] });
-    }
-    circlesById.get(m.circle_id).memberIds.push(m.user_id);
-  }
-  state.circles = [...circlesById.values()]
-    .filter((c) => c.memberIds.includes(uid))
-    .sort((a, b) => (a.id === state.myCircleId ? -1 : b.id === state.myCircleId ? 1
-      : String(a.created_at).localeCompare(String(b.created_at))));
-  await loadCirclePreviews();
-  const activeCircleNow = state.circles.find((c) => c.id === state.activeCircleId);
-  if (!activeCircleNow ||
-      (!state.didPickDefaultCircle && activeCircleNow.memberIds.length <= 1 &&
-       state.circles.some((c) => c.memberIds.length > 1))) {
-    // Primeira carga: nunca abrir num círculo solo/vazio se já existe
-    // conversa compartilhada (era o caso Vitor/bibia).
-    state.activeCircleId = pickDefaultCircleId();
-  }
-  state.didPickDefaultCircle = true;
-  if (state.activeCircleId) saveJSON("pb_active_circle", state.activeCircleId);
-  renderCircleList();
+  // Chat geral: um só. Membros = todo mundo com perfil (o banco garante
+  // via trigger; aqui só refletimos). Se a leitura de membros vier vazia
+  // (ex.: migration ainda não rodada), usa todos os perfis conhecidos.
+  const memberIds = (membershipsRes.data || [])
+    .filter((m) => !state.globalCircleId || m.circle_id === state.globalCircleId)
+    .map((m) => m.user_id);
+  state.chatMemberIds = [...new Set(memberIds.length ? memberIds : [...state.profilesById.keys()])];
+  if (!state.chatMemberIds.includes(uid)) state.chatMemberIds.push(uid);
   renderPeople();
   syncMarkers();
   await loadMessages();
 }
 
-// Conversa padrão: a que teve mensagem mais recente; senão a com mais
-// membros; senão meu círculo. (Evita falar num círculo vazio enquanto a
-// conversa de verdade está em outro — causa do "mandou oi e não chegou".)
-function pickDefaultCircleId() {
-  if (!state.circles.length) return null;
-  const withPreview = state.circles
-    .filter((c) => state.circlePreviews.has(c.id))
-    .sort((a, b) => state.circlePreviews.get(b.id).ts - state.circlePreviews.get(a.id).ts);
-  if (withPreview.length) return withPreview[0].id;
-  const byMembers = [...state.circles]
-    .sort((a, b) => b.memberIds.length - a.memberIds.length);
-  if (byMembers[0].memberIds.length > 1) return byMembers[0].id;
-  return state.myCircleId || state.circles[0].id;
-}
-
-async function loadCirclePreviews() {
-  if (!state.circles.length) { state.circlePreviews = new Map(); return; }
-  const ids = state.circles.map((c) => c.id);
-  const { data, error } = await sb.from("messages")
-    .select("id, circle_id, sender_id, body, created_at")
-    .in("circle_id", ids)
-    .order("created_at", { ascending: false })
-    .limit(200);
-  if (error) { console.error(error); return; }
-  const previews = new Map();
-  const lastRead = loadJSON("pb_chat_last_read", {});
-  const unread = new Map();
-  for (const row of data || []) {
-    if (!previews.has(row.circle_id)) {
-      previews.set(row.circle_id, {
-        text: row.body, ts: new Date(row.created_at).getTime(),
-        senderName: state.profilesById.get(row.sender_id)?.display_name,
-      });
-    }
-    const isUnread = row.sender_id !== state.user.id &&
-      new Date(row.created_at).getTime() > (lastRead[row.circle_id] || 0) &&
-      !(state.activeScreen === "chat" && row.circle_id === state.activeCircleId);
-    if (isUnread) unread.set(row.circle_id, (unread.get(row.circle_id) || 0) + 1);
-  }
-  state.circlePreviews = previews;
-  // Não zera badge de mensagem que chegou via Realtime nesta sessão.
-  for (const [id, n] of unread) {
-    state.unreadByCircle.set(id, Math.max(n, state.unreadByCircle.get(id) || 0));
-  }
-  renderBadge();
-}
-function updateCirclePreview(msg) {
-  if (!msg.circleId) return;
-  state.circlePreviews.set(msg.circleId, {
-    text: msg.text, ts: msg.ts,
-    senderName: msg.senderName || state.profilesById.get(msg.from)?.display_name,
-  });
-  renderCircleList();
-}
-function circleTitle(circle) {
-  const others = (circle.memberIds || []).filter((id) => id !== state.user?.id);
-  if (!others.length) return "Meu círculo (só você por enquanto)";
-  const names = others.map((id) => {
-    const person = personById(id);
-    const emoji = person ? emojiFor(person) : state.profilesById.get(id)?.emoji;
-    const name = person?.name || state.profilesById.get(id)?.display_name || "Amigo";
-    return (emoji ? emoji + " " : "") + name;
-  });
-  return names.join(", ");
-}
-function renderCircleList() {
-  const box = $("#circle-list");
-  if (!box) return;
-  if (mode === "demo" || !state.circles.length) { box.innerHTML = ""; return; }
-  const sorted = [...state.circles].sort((a, b) => {
-    const ta = state.circlePreviews.get(a.id)?.ts || 0;
-    const tb = state.circlePreviews.get(b.id)?.ts || 0;
-    return tb - ta || b.memberIds.length - a.memberIds.length;
-  });
-  box.innerHTML = sorted.map((c) => {
-    const preview = state.circlePreviews.get(c.id);
-    const unread = state.unreadByCircle.get(c.id) || 0;
-    const previewText = preview
-      ? `${preview.senderName ? esc(preview.senderName.split(" ")[0]) + ": " : ""}${esc(preview.text)}`
-      : "Nenhuma mensagem ainda";
-    return `<button type="button" class="circle-item${c.id === state.activeCircleId ? " active" : ""}" data-circle="${c.id}">
-      <span class="circle-item-main">
-        <strong>${esc(circleTitle(c))}</strong>
-        <span class="muted small circle-preview">${previewText}</span>
-      </span>
-      ${unread ? `<span class="circle-unread">${unread > 9 ? "9+" : unread}</span>` : ""}
-    </button>`;
-  }).join("");
-  $$("#circle-list [data-circle]").forEach((btn) =>
-    btn.addEventListener("click", async () => {
-      state.activeCircleId = btn.dataset.circle;
-      saveJSON("pb_active_circle", state.activeCircleId);
-      markCircleRead(state.activeCircleId);
-      renderBadge(); renderCircleList(); renderChatMembers();
-      await loadMessages();
-    }));
-}
 async function refreshChat() {
-  await loadCirclePreviews();
-  renderCircleList();
+  // Busca ao abrir/voltar para a aba: nada fica escondido esperando
+  // um evento de Realtime que pode ter se perdido.
+  await ensureGlobalChat().catch((err) => console.error(err));
   await loadMessages();
-  if (state.activeCircleId) { markCircleRead(state.activeCircleId); renderBadge(); renderCircleList(); }
+  markChatRead(); renderBadge();
 }
 
 async function loadMessages() {
-  if (!state.activeCircleId) { state.messages = []; renderMessages(); return; }
+  if (!state.globalCircleId) { state.messages = []; renderMessages(); renderChatMembers(); return; }
   const { data, error } = await sb.from("messages")
     .select("id, circle_id, sender_id, body, created_at")
-    .eq("circle_id", state.activeCircleId)
+    .eq("circle_id", state.globalCircleId)
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) {
     toast(friendlyError(error, "Não consegui carregar as mensagens."), true);
     return;
   }
+  const rows = (data || []).reverse();
   const localStickers = state.messages.filter((m) => m.type === "sticker");
-  state.messages = (data || []).reverse().map(rowToMessage).concat(localStickers);
-  if (state.activeScreen === "chat") markCircleRead(state.activeCircleId);
+  state.messages = rows.map(rowToMessage).concat(localStickers);
+  if (state.activeScreen === "chat") {
+    markChatRead();
+  } else {
+    const lastRead = Number(loadJSON(chatLastReadKey(), 0)) || 0;
+    state.unread = rows.filter((r) =>
+      r.sender_id !== state.user.id &&
+      new Date(r.created_at).getTime() > lastRead).length;
+  }
+  renderBadge();
   renderMessages();
+  renderChatMembers();
 }
 
 function scheduleReload() {
@@ -1278,21 +1184,13 @@ function subscribeRealtime() {
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => {
       const row = payload.new;
       if (!row || row.sender_id === state.user.id) return;
-      if (!state.circles.some((c) => c.id === row.circle_id)) {
-        scheduleReload(); // círculo novo para mim: recarrega tudo
+      if (state.globalCircleId && row.circle_id !== state.globalCircleId) {
+        scheduleReload(); // mensagem fora do chat geral (pré-migration): recarrega
         return;
       }
       const msg = rowToMessage(row);
-      updateCirclePreview(msg);
-      if (row.circle_id === state.activeCircleId && state.activeScreen === "chat") {
-        addMessage(msg);
-        markCircleRead(row.circle_id); renderBadge(); renderCircleList();
-      } else if (row.circle_id === state.activeCircleId) {
-        addMessage(msg); // addMessage cuida do badge por círculo
-      } else {
-        state.unreadByCircle.set(row.circle_id,
-          (state.unreadByCircle.get(row.circle_id) || 0) + 1);
-        renderBadge(); renderCircleList();
+      addMessage(msg); // badge/toast conforme a aba ativa
+      if (state.activeScreen !== "chat") {
         const sender = state.profilesById.get(row.sender_id)?.display_name || "Alguém";
         toast(`💬 ${sender}: ${row.body.slice(0, 60)}`);
       }
@@ -1307,9 +1205,10 @@ function subscribeRealtime() {
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "friendships" }, scheduleReload)
     .on("postgres_changes", { event: "*", schema: "public", table: "circle_members" }, scheduleReload)
-    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "profiles" }, (payload) => {
+    .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, (payload) => {
       const row = payload.new;
       if (!row || row.id === state.user.id) return;
+      if (payload.eventType === "INSERT") { scheduleReload(); return; } // perfil novo no chat geral
       const person = personById(row.id);
       if (person) {
         person.name = row.display_name || person.name;
@@ -1463,8 +1362,9 @@ $("#profile-form").addEventListener("submit", async (e) => {
 });
 
 $("#btn-copy-invite").addEventListener("click", async () => {
-  if (!state.myInviteToken) { toast("Convite ainda carregando… tenta de novo em instantes.", true); return; }
-  const link = `${location.origin}${location.pathname}?convite=${state.myInviteToken}`;
+  const code = state.myInviteCode || state.profile?.invite_code;
+  if (!code) { toast("Convite ainda carregando… tenta de novo em instantes.", true); return; }
+  const link = `${location.origin}${location.pathname}?convite=${encodeURIComponent(code)}`;
   try {
     await navigator.clipboard.writeText(link);
     toast("Link de convite copiado! Manda para seus amigos 💌");
@@ -1476,7 +1376,6 @@ $("#btn-copy-invite").addEventListener("click", async () => {
 $("#btn-sign-out").addEventListener("click", async () => {
   stopWatchingLocation();
   if (realtimeChannel) { await sb.removeChannel(realtimeChannel); realtimeChannel = null; }
-  try { localStorage.removeItem("pb_active_circle"); } catch { /* ok */ }
   await sb.auth.signOut();
   location.reload();
 });
@@ -1492,7 +1391,7 @@ if (mode === "demo") {
     syncMarkers(); renderPeople();
   }, 3000);
   setInterval(() => { // conversa de fundo, de vez em quando
-    const friends = mutualFriends();
+    const friends = state.people;
     if (friends.length && Math.random() < 0.5) {
       simulateIncoming(friends[Math.floor(Math.random() * friends.length)],
         REPLIES[Math.floor(Math.random() * REPLIES.length)]);
@@ -1517,7 +1416,7 @@ async function init() {
   if (mode === "demo") {
     $("#demo-banner").hidden = false;
     $("#add-friend-help").textContent =
-      "Adicione por nome ou código. A localização só aparece depois que a pessoa aceitar — aí vocês viram amigos mútuos e ela entra automaticamente no chat do círculo. (Aceite simulado no modo demonstração.)";
+      "Adicione por nome ou código. A localização só aparece depois que a pessoa aceitar — aí vocês viram amigos mútuos. O chat geral já é de todo mundo com perfil. (Aceite simulado no modo demonstração.)";
     syncSharingUI();
     renderPeople();
     renderMessages();
