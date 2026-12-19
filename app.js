@@ -4,7 +4,7 @@
  *
  *   MODO DEMO  (config.js vazio): amigos/mensagens simulados neste aparelho,
  *              igual ao protótipo original. Serve para mostrar a ideia.
- *   MODO REAL  (config.js preenchido): Supabase Auth (link mágico) +
+ *   MODO REAL  (config.js preenchido): Supabase Auth (sessão persistente; link mágico e senha opcional) +
  *              Postgres com RLS + Realtime. Localização e chat de verdade
  *              entre amigos. Veja SETUP.md e supabase/schema.sql.
  *
@@ -71,6 +71,48 @@ function saveJSON(key, value) {
   catch { return false; } // ex.: cota do localStorage cheia
 }
 
+// Conta lembrada NESTE aparelho (só nome/código/e-mail, nunca senha):
+// serve para a tela de login já vir preenchida e mostrar "continuar
+// como fulano" em vez de parecer primeira vez toda vez.
+const REMEMBERED_ACCOUNT_KEY = "pb_remembered_account";
+const rememberedAccount = () => loadJSON(REMEMBERED_ACCOUNT_KEY, null);
+function rememberAccount({ name, code, email } = {}) {
+  const prev = rememberedAccount() || {};
+  const next = {
+    name: name || prev.name || null,
+    code: code || prev.code || null,
+    email: email || prev.email || null,
+  };
+  if (next.name || next.code || next.email) saveJSON(REMEMBERED_ACCOUNT_KEY, next);
+  renderRememberedAccount();
+}
+let lastKnownSession = null;
+function renderRememberedAccount() {
+  const box = $("#remembered-account");
+  if (!box) return;
+  const acc = rememberedAccount();
+  const hasSession = Boolean(lastKnownSession?.user);
+  box.hidden = !(acc?.name || acc?.code || acc?.email);
+  if (box.hidden) return;
+  $("#remembered-title").textContent = acc.name
+    ? `Continuar como ${acc.name}${acc.code ? ` (${acc.code})` : ""}`
+    : "Conta lembrada neste aparelho";
+  $("#remembered-detail").textContent = hasSession
+    ? "Sua sessão neste aparelho está ativa."
+    : (acc.email ? `Sessão expirada — é só confirmar para voltar como ${acc.email}.` : "");
+  $("#btn-continue-session").hidden = !hasSession;
+  if (acc.email) {
+    if (!$("#auth-email").value) $("#auth-email").value = acc.email;
+    if (!$("#auth-email-new").value) $("#auth-email-new").value = acc.email;
+  }
+}
+function setAuthMode(modeName) {
+  $$("[data-auth-mode]").forEach((btn) =>
+    btn.classList.toggle("active", btn.dataset.authMode === modeName));
+  $("#auth-returning").hidden = modeName !== "returning";
+  $("#auth-new").hidden = modeName !== "new";
+}
+
 let toastTimer = null;
 function toast(text, isError = false) {
   const el = $("#toast");
@@ -83,6 +125,10 @@ function toast(text, isError = false) {
 function friendlyError(err, fallback) {
   console.error(err);
   const msg = String(err?.message || err || "");
+  if (/invalid login credentials/i.test(msg)) return "E-mail ou senha não conferem. Se você ainda não criou uma senha no Perfil, entra pelo link/código do e-mail desta vez e cria a senha lá dentro.";
+  if (/email not confirmed/i.test(msg)) return "Seu e-mail ainda não foi confirmado. Entra pelo link/código que chegou no e-mail e tenta de novo.";
+  if (/password should be at least|weak password|password.*too short/i.test(msg)) return "Essa senha é curta/fraca demais. Escolhe uma com pelo menos 8 caracteres.";
+  if (/same password|different from the old/i.test(msg)) return "Essa já é sua senha atual. Escolhe uma diferente para trocar.";
   if (/invalid.*email|email.*invalid/i.test(msg)) return "Esse e-mail não parece válido. Confere e tenta de novo?";
   if (/rate limit|too many/i.test(msg)) return "Muitas tentativas seguidas. Espera um pouquinho e tenta de novo.";
   if (/failed to fetch|network/i.test(msg)) return "Sem conexão com o servidor agora. Confere sua internet e tenta de novo.";
@@ -279,7 +325,7 @@ function renderFallbackPins() {
   const box = $("#fallback-pins");
   if (!box || $("#map-fallback").hidden) return;
   const pts = mutualFriends().filter(canSeeLocation)
-    .concat(myCoordsKnown() && iAmSharing() ? [{ ...state.me, id: "me", color: "#0b8573" }] : []);
+    .concat(myCoordsKnown() && iAmSharing() ? [{ ...state.me, id: "me", color: "#0a84ff" }] : []);
   if (!pts.length) { box.innerHTML = ""; return; }
   const lats = pts.map((p) => p.lat), lngs = pts.map((p) => p.lng);
   const span = (arr) => Math.max(...arr) - Math.min(...arr) || 0.01;
@@ -900,6 +946,19 @@ function clearPendingInvite() {
   try { localStorage.removeItem("pb_pending_invite"); } catch { /* ok */ }
 }
 
+
+// Antes a sessão ficava na chave padrão do Supabase (sb-<ref>-auth-token).
+// Ao passar para a chave própria, copia a sessão antiga para ninguém ser
+// deslogado só por causa da atualização.
+function migrateLegacyAuthStorage() {
+  try {
+    if (localStorage.getItem("posso-buscar-auth")) return;
+    const ref = new URL(CONFIG.supabaseUrl).hostname.split(".")[0];
+    const legacy = localStorage.getItem(`sb-${ref}-auth-token`);
+    if (legacy) localStorage.setItem("posso-buscar-auth", legacy);
+  } catch { /* sem storage: segue e pede login normalmente */ }
+}
+
 async function initRealMode() {
   captureInviteToken();
   if (!window.supabase?.createClient) {
@@ -909,7 +968,24 @@ async function initRealMode() {
     setAppVisible(false);
     return;
   }
-  sb = window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey);
+  // Sessão persistente EXPLÍCITA: sem isso a gente dependia dos padrões
+  // da biblioteca. persistSession + autoRefreshToken + localStorage com
+  // chave própria fazem o login sobreviver ao fechar/reabrir o app neste
+  // aparelho (o PWA instalado e o navegador têm storages separados no
+  // iOS — por isso abrir o link no navegador pede login mesmo já estando
+  // logado no app instalado; a senha opcional resolve esse caso).
+  migrateLegacyAuthStorage();
+  sb = window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      storage: window.localStorage,
+      storageKey: "posso-buscar-auth",
+    },
+  });
+  renderRememberedAccount();
+  setAuthMode(rememberedAccount() ? "returning" : "new");
   $("#sticker-local-note").hidden = false;
 
   sb.auth.onAuthStateChange((_event, session) => {
@@ -921,7 +997,10 @@ async function initRealMode() {
 }
 
 async function handleSession(session) {
+  lastKnownSession = session || null;
   if (!session?.user) {
+    renderRememberedAccount();
+    setAuthMode(rememberedAccount() ? "returning" : "new");
     state.user = null; state.profile = null; enteringForUserId = null;
     stopWatchingLocation();
     setAppVisible(false);
@@ -933,6 +1012,7 @@ async function handleSession(session) {
   if (enteringForUserId === session.user.id && state.profile) return;
   enteringForUserId = session.user.id;
   state.user = session.user;
+  rememberAccount({ email: session.user.email });
   try {
     const { data: profile, error } = await sb.from("profiles")
       .select("*").eq("id", session.user.id).maybeSingle();
@@ -948,6 +1028,7 @@ async function handleSession(session) {
       return;
     }
     state.profile = profile;
+    rememberAccount({ name: profile.display_name, code: profile.invite_code, email: session.user.email });
     $("#profile-screen").hidden = true;
     await enterApp();
   } catch (err) {
@@ -1051,6 +1132,8 @@ function syncSharingFromProfile() {
   syncSharingUI();
   $("#my-code").textContent = state.profile.invite_code;
   $("#account-card").hidden = false;
+  $("#password-card").hidden = false;
+  rememberAccount({ name: state.profile.display_name, code: state.profile.invite_code, email: state.user?.email });
   $("#account-info").textContent =
     `Logado como ${state.profile.display_name} · seu código: ${state.profile.invite_code}`;
 }
@@ -1299,11 +1382,14 @@ async function maybeSendMyLocation(force = false) {
 }
 
 // ---------- Login / perfil / convite / sair ----------
-$("#auth-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const email = $("#auth-email").value.trim();
+$$("[data-auth-mode]").forEach((btn) =>
+  btn.addEventListener("click", () => setAuthMode(btn.dataset.authMode)));
+$("#btn-continue-session").addEventListener("click", () => {
+  if (lastKnownSession?.user) handleSession(lastKnownSession);
+});
+
+async function sendMagicLink(email, btn) {
   if (!email) return;
-  const btn = $("#auth-submit");
   btn.disabled = true;
   $("#auth-status").textContent = "Enviando o link…";
   try {
@@ -1312,11 +1398,79 @@ $("#auth-form").addEventListener("submit", async (e) => {
       options: { emailRedirectTo: location.origin + location.pathname },
     });
     if (error) throw error;
+    rememberAccount({ email });
     $("#auth-status").textContent =
-      `Link enviado para ${email}! Abre seu e-mail neste aparelho e toca no link para entrar. (Pode cair no spam.)`;
+      `Link enviado para ${email}! Abre seu e-mail neste aparelho e toca no link para entrar. (Pode cair no spam.) Depois de entrar, você continua logado neste aparelho.`;
     toast("Link mágico enviado ✉️");
   } catch (err) {
     $("#auth-status").textContent = friendlyError(err, "Não consegui enviar o link. Confere o e-mail e tenta de novo.");
+  } finally {
+    btn.disabled = false;
+  }
+}
+$("#auth-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  sendMagicLink($("#auth-email-new").value.trim(), $("#auth-submit"));
+});
+$("#auth-otp-submit").addEventListener("click", () => {
+  const email = $("#auth-email").value.trim();
+  if (!email) { $("#auth-status").textContent = "Digita seu e-mail primeiro, aí eu mando o link/código."; return; }
+  sendMagicLink(email, $("#auth-otp-submit"));
+});
+
+// Senha opcional: quem criou uma no Perfil volta sem esperar e-mail.
+// O código de amigo (nome#1234) é público e NUNCA é credencial.
+$("#password-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = $("#auth-email").value.trim();
+  const password = $("#auth-password").value;
+  if (!email) return;
+  if (!password) {
+    $("#auth-status").textContent =
+      "Digita sua senha — ou toca em “Receber link/código por e-mail” se você ainda não criou uma (dá para criar no Perfil depois de entrar).";
+    return;
+  }
+  const btn = $("#password-submit");
+  btn.disabled = true;
+  $("#auth-status").textContent = "Entrando…";
+  try {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    $("#auth-password").value = "";
+    rememberAccount({ email });
+    await handleSession(data.session);
+  } catch (err) {
+    $("#auth-status").textContent = friendlyError(err, "Não consegui entrar com senha. Confere e tenta de novo, ou usa o link/código do e-mail.");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("#password-change-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const password = $("#new-password").value;
+  const confirm = $("#confirm-password").value;
+  if (password.length < 8) {
+    $("#password-status").textContent = "A senha precisa de pelo menos 8 caracteres.";
+    return;
+  }
+  if (password !== confirm) {
+    $("#password-status").textContent = "As duas senhas não são iguais. Confere e tenta de novo.";
+    return;
+  }
+  const btn = $("#password-change-submit");
+  btn.disabled = true;
+  $("#password-status").textContent = "Salvando sua senha…";
+  try {
+    const { error } = await sb.auth.updateUser({ password });
+    if (error) throw error;
+    $("#new-password").value = "";
+    $("#confirm-password").value = "";
+    $("#password-status").textContent =
+      "Senha criada/trocada! ✅ Agora dá para entrar em outro aparelho ou navegador com seu e-mail + essa senha, sem esperar código.";
+    toast("Senha salva 🔑");
+  } catch (err) {
+    $("#password-status").textContent = friendlyError(err, "Não consegui salvar a senha. Tenta de novo em instantes.");
   } finally {
     btn.disabled = false;
   }
@@ -1351,6 +1505,7 @@ $("#profile-form").addEventListener("submit", async (e) => {
     }
     if (!profile) throw new Error("Não consegui gerar um código único. Tenta de novo?");
     state.profile = profile;
+    rememberAccount({ name: profile.display_name, code: profile.invite_code, email: state.user?.email });
     $("#profile-screen").hidden = true;
     toast(`Bem-vindo(a), ${name}! Seu código é ${profile.invite_code}`);
     await enterApp();
@@ -1373,6 +1528,8 @@ $("#btn-copy-invite").addEventListener("click", async () => {
   }
 });
 
+// Sair limpa a sessão deste aparelho, mas mantém nome/código/e-mail
+// lembrados para a tela de login já vir preenchida (sem senha, nunca).
 $("#btn-sign-out").addEventListener("click", async () => {
   stopWatchingLocation();
   if (realtimeChannel) { await sb.removeChannel(realtimeChannel); realtimeChannel = null; }

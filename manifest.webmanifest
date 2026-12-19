@@ -1,5 +1,5 @@
 {
-  "background_color": "#f6fbee",
+  "background_color": "#f2f2f7",
   "description": "Posso Buscar: protótipo estilo Buscar (Find My) com chat geral e figurinhas. Localização só entre amigos mútuos.",
   "display": "standalone",
   "icons": [
@@ -22,5 +22,5 @@
   "scope": ".",
   "short_name": "Posso Buscar",
   "start_url": ".",
-  "theme_color": "#0b8573"
+  "theme_color": "#0a84ff"
 }

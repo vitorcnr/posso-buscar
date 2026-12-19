@@ -2,7 +2,7 @@
 
 Protótipo de um app inspirado no **Buscar (Find My)** do iPhone, com **chat integrado** e **figurinhas** estilo WhatsApp/Telegram. É um **PWA** (app web instalável na tela inicial), feito em HTML/CSS/JS puro, sem etapa de build — pronto para publicar no GitHub Pages.
 
-> ⚠️ **Dois modos:** sem backend configurado, o app roda em **modo demonstração** (amigos, localizações e mensagens simulados neste aparelho). Com o Supabase configurado (veja [SETUP.md](SETUP.md)), ele vira o **MVP testável com amigos**: contas por link mágico, localização real só entre amigos mútuos e um chat geral em tempo real para todo mundo com perfil.
+> ⚠️ **Dois modos:** sem backend configurado, o app roda em **modo demonstração** (amigos, localizações e mensagens simulados neste aparelho). Com o Supabase configurado (veja [SETUP.md](SETUP.md)), ele vira o **MVP testável com amigos**: contas por link mágico (com senha opcional para voltar sem código), localização real só entre amigos mútuos e um chat geral em tempo real para todo mundo com perfil.
 
 ## A ideia
 
@@ -26,7 +26,7 @@ Protótipo de um app inspirado no **Buscar (Find My)** do iPhone, com **chat int
 Com o backend ligado, o app ganha contas e dados de verdade, mantendo o
 frontend estático no GitHub Pages:
 
-- **Login sem senha** por link mágico no e-mail; no primeiro acesso a pessoa
+- **Login persistente** neste aparelho; link mágico no e-mail para começar e **senha opcional** (criada no Perfil) para voltar em outro aparelho/navegador sem código; no primeiro acesso a pessoa
   escolhe o nome, ganha um código de convite (`nome#1234`) e já entra no
   **chat geral** automaticamente.
 - **Convite por link** (`?convite=nome#1234`): quem abre, entra e aceita já
@@ -123,7 +123,7 @@ Para sair do protótipo, o caminho mais simples é um backend gerenciado com tem
 ```
 posso-buscar/
 ├── index.html            # telas: Mapa, Chat, Perfil, Pessoas, Login
-├── styles.css            # design system "figurinha entre amigos" (DESIGN.md)
+├── styles.css            # design system estilo iOS/Buscar, paleta da primeira versão (DESIGN.md)
 ├── app.js                # modo demo + modo real (Supabase), mapa, chat
 ├── config.js             # URL + anon key do Supabase (vazio = modo demo)
 ├── supabase/schema.sql   # tabelas, RLS, RPCs de convite, Realtime

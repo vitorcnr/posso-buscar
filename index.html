@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Posso Buscar — protótipo</title>
   <meta name="description" content="Protótipo de app estilo Buscar (Find My) com chat geral e figurinhas. Localização só entre amigos mútuos.">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6fbee">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c2420">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <!-- iOS: instalar na tela inicial -->
@@ -25,7 +25,7 @@
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none"><path d="M12 21s-6.5-5.6-6.5-11A6.5 6.5 0 0 1 12 3.5 6.5 6.5 0 0 1 18.5 10C18.5 15.4 12 21 12 21Z" fill="#fff"/><path d="M12 13.2s-2.6-1.7-2.6-3.4c0-.9.7-1.6 1.5-1.6.5 0 .9.3 1.1.7.2-.4.6-.7 1.1-.7.8 0 1.5.7 1.5 1.6 0 1.7-2.6 3.4-2.6 3.4Z" fill="#ff7a66"/></svg>
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 21s-6.5-5.6-6.5-11A6.5 6.5 0 0 1 12 3.5 6.5 6.5 0 0 1 18.5 10C18.5 15.4 12 21 12 21Z" fill="#fff"/><path d="M12 13.2s-2.6-1.7-2.6-3.4c0-.9.7-1.6 1.5-1.6.5 0 .9.3 1.1.7.2-.4.6-.7 1.1-.7.8 0 1.5.7 1.5 1.6 0 1.7-2.6 3.4-2.6 3.4Z" fill="#0a84ff"/></svg>
         </span>
         <div>
           <h1 id="screen-title">Mapa</h1>
@@ -38,15 +38,44 @@
     <p id="demo-banner" class="demo-banner" hidden>🧪 Modo demonstração — backend não configurado. Amigos, localizações e mensagens são simulados neste aparelho.</p>
     <p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
 
-    <!-- ============ LOGIN (link mágico) ============ -->
+    <!-- ============ LOGIN ============ -->
     <section id="auth-screen" class="card auth-card" hidden aria-label="Entrar">
       <h2>Entrar no Posso Buscar</h2>
-      <p class="muted small">Sem senha: a gente te manda um link mágico no e-mail. Ao criar seu perfil você já entra no chat geral de todo mundo. Sua localização só aparece para amigos mútuos, e só se você ligar o compartilhamento.</p>
-      <form id="auth-form" class="stack-form">
-        <input id="auth-email" type="email" placeholder="seu@email.com" autocomplete="email" required>
-        <button class="primary" type="submit" id="auth-submit">Enviar link mágico</button>
-      </form>
+      <p class="muted small">Neste aparelho você continua logado depois de entrar uma vez — não precisa pedir código toda vez. Em outro aparelho ou navegador, entre com e-mail + senha (se você criou uma no Perfil) ou pelo link/código que chega no e-mail.</p>
+
+      <div id="remembered-account" class="remembered-account" hidden>
+        <div class="person-info">
+          <strong id="remembered-title"></strong>
+          <span class="muted small" id="remembered-detail"></span>
+        </div>
+        <button class="primary" type="button" id="btn-continue-session" hidden>Continuar</button>
+      </div>
+
+      <div class="segmented auth-mode" role="group" aria-label="Tipo de acesso">
+        <button type="button" class="seg active" data-auth-mode="returning">Já tenho conta</button>
+        <button type="button" class="seg" data-auth-mode="new">Primeira vez aqui</button>
+      </div>
+
+      <div id="auth-returning">
+        <p class="muted small">Use o mesmo e-mail de quando você criou a conta. Se já criou uma senha no Perfil, é só digitar e entrar. Ainda não tem senha? Receba o link/código por e-mail desta vez e crie a senha depois, no Perfil.</p>
+        <form id="password-form" class="stack-form">
+          <input id="auth-email" type="email" placeholder="seu@email.com" autocomplete="email" required>
+          <input id="auth-password" type="password" placeholder="Sua senha (se você criou uma)" autocomplete="current-password">
+          <button class="primary" type="submit" id="password-submit">Entrar com senha</button>
+          <button class="ghost" type="button" id="auth-otp-submit">Receber link/código por e-mail</button>
+        </form>
+      </div>
+
+      <div id="auth-new" hidden>
+        <p class="muted small">Sem senha para começar: a gente te manda um link mágico no e-mail, você escolhe seu nome e já entra no chat geral de todo mundo. Sua localização só aparece para amigos mútuos, e só se você ligar o compartilhamento.</p>
+        <form id="auth-form" class="stack-form">
+          <input id="auth-email-new" type="email" placeholder="seu@email.com" autocomplete="email" required>
+          <button class="primary" type="submit" id="auth-submit">Enviar link mágico</button>
+        </form>
+      </div>
+
       <p id="auth-status" class="muted small" aria-live="polite"></p>
+      <p class="muted small">Dica: o app instalado na tela inicial e o navegador guardam logins separados. Se você entrou num deles e abriu o outro, ele pede login de novo — com senha criada, é rapidinho. E seu código de amigo (ex.: vitor#8614) é público, serve para te adicionarem; por isso ele não funciona como senha.</p>
     </section>
 
     <!-- ============ PRIMEIRO LOGIN: NOME ============ -->
@@ -178,6 +207,17 @@
             <button class="ghost" type="button" id="btn-sign-out">Sair da conta</button>
           </div>
           <p class="muted small" id="account-info"></p>
+        </div>
+
+        <div class="card" id="password-card" hidden>
+          <h2>Senha para voltar sem código</h2>
+          <p class="muted small">Crie uma senha para entrar em outro aparelho (ou no navegador, se você usa o app instalado — os logins são separados) só com e-mail + senha, sem esperar link/código no e-mail. Neste aparelho você já continua logado. O link/código por e-mail continua funcionando como alternativa se você esquecer a senha.</p>
+          <form id="password-change-form" class="stack-form">
+            <input id="new-password" type="password" placeholder="Nova senha (mínimo 8 caracteres)" autocomplete="new-password" minlength="8" required>
+            <input id="confirm-password" type="password" placeholder="Repita a nova senha" autocomplete="new-password" minlength="8" required>
+            <button class="primary" type="submit" id="password-change-submit">Criar/trocar senha</button>
+          </form>
+          <p id="password-status" class="muted small" aria-live="polite"></p>
         </div>
 
         <div class="card">
