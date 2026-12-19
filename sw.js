@@ -1,11 +1,14 @@
-// Service worker do protótipo: cache do "app shell" para abrir offline
+// Service worker: cache do "app shell" para abrir offline
+// (config.js entra no shell, mas a estratégia é rede-primeiro: online ele
+// sempre busca a versão nova; o cache é só reserva para abrir offline.)
 // depois da primeira visita. Tiles do mapa e o Leaflet (CDN) não são
 // cacheados aqui; sem rede, o app mostra o mapa de reserva.
-const CACHE = "posso-buscar-v1";
+const CACHE = "posso-buscar-v3";
 const APP_SHELL = [
   ".",
   "index.html",
   "styles.css",
+  "config.js",
   "app.js",
   "manifest.webmanifest",
   "icons/icon.svg",

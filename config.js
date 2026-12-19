@@ -1,0 +1,21 @@
+// Configuração do backend (Supabase) do Posso Buscar.
+//
+// Onde pegar estes valores: no painel do Supabase, abra seu projeto e vá em
+// Settings → API. Copie:
+//   - "Project URL"  → supabaseUrl
+//   - "anon public"  → supabaseAnonKey
+//
+// A anon key é PÚBLICA por design: ela só identifica o projeto, e quem
+// protege os dados são as políticas de Row Level Security (RLS) do
+// supabase/schema.sql — sem login ela não lê nada, e logado cada pessoa
+// só enxerga o que as políticas permitem (localização só entre mútuos).
+//
+// NUNCA coloque aqui a chave "service_role": ela ignora o RLS e daria
+// acesso total ao banco para qualquer visitante do site.
+//
+// Enquanto os dois campos estiverem vazios, o app roda em MODO
+// DEMONSTRAÇÃO (amigos e mensagens simulados), igual ao protótipo.
+window.POSSO_BUSCAR_CONFIG = {
+  supabaseUrl: "",
+  supabaseAnonKey: "",
+};

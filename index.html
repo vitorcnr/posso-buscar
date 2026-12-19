@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Posso Buscar — protótipo</title>
   <meta name="description" content="Protótipo de app estilo Buscar (Find My) com chat do círculo e figurinhas. Localização só entre amigos mútuos.">
-  <meta name="theme-color" content="#0a84ff">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6fbee">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c2420">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <!-- iOS: instalar na tela inicial -->
@@ -22,14 +23,44 @@
 <body>
   <div id="app">
     <header class="topbar">
-      <div>
-        <h1 id="screen-title">Mapa</h1>
-        <p class="subtitle">Protótipo — dados simulados</p>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 21s-6.5-5.6-6.5-11A6.5 6.5 0 0 1 12 3.5 6.5 6.5 0 0 1 18.5 10C18.5 15.4 12 21 12 21Z" fill="#fff"/><path d="M12 13.2s-2.6-1.7-2.6-3.4c0-.9.7-1.6 1.5-1.6.5 0 .9.3 1.1.7.2-.4.6-.7 1.1-.7.8 0 1.5.7 1.5 1.6 0 1.7-2.6 3.4-2.6 3.4Z" fill="#ff7a66"/></svg>
+        </span>
+        <div>
+          <h1 id="screen-title">Mapa</h1>
+          <p class="subtitle">Posso Buscar · protótipo</p>
+        </div>
       </div>
-      <span class="badge" title="Regra central do app">🔒 Só amigos mútuos veem localização</span>
+      <span class="badge" title="Regra central do app">🔒 Só mútuos veem localização</span>
     </header>
 
-    <main>
+    <p id="demo-banner" class="demo-banner" hidden>🧪 Modo demonstração — backend não configurado. Amigos, localizações e mensagens são simulados neste aparelho.</p>
+    <p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
+
+    <!-- ============ LOGIN (link mágico) ============ -->
+    <section id="auth-screen" class="card auth-card" hidden aria-label="Entrar">
+      <h2>Entrar no Posso Buscar</h2>
+      <p class="muted small">Sem senha: a gente te manda um link mágico no e-mail. Sua localização só aparece para amigos mútuos, e só se você ligar o compartilhamento.</p>
+      <form id="auth-form" class="stack-form">
+        <input id="auth-email" type="email" placeholder="seu@email.com" autocomplete="email" required>
+        <button class="primary" type="submit" id="auth-submit">Enviar link mágico</button>
+      </form>
+      <p id="auth-status" class="muted small" aria-live="polite"></p>
+    </section>
+
+    <!-- ============ PRIMEIRO LOGIN: NOME ============ -->
+    <section id="profile-screen" class="card auth-card" hidden aria-label="Criar perfil">
+      <h2>Como seus amigos vão te ver?</h2>
+      <p class="muted small">Escolha um nome de exibição. A gente gera seu código de convite a partir dele.</p>
+      <form id="profile-form" class="stack-form">
+        <input id="profile-name" type="text" placeholder="Seu nome (ex.: Vitor)" autocomplete="name" maxlength="60" required>
+        <button class="primary" type="submit" id="profile-submit">Criar meu perfil</button>
+      </form>
+      <p id="profile-status" class="muted small" aria-live="polite"></p>
+    </section>
+
+    <main id="app-main">
       <!-- ============ MAPA ============ -->
       <section id="screen-mapa" class="screen active" aria-label="Mapa">
         <div id="map-wrap">
@@ -38,7 +69,7 @@
             <p class="fallback-note">Mapa offline — mostrando posições aproximadas dos amigos mútuos.</p>
             <div id="fallback-pins"></div>
           </div>
-          <button id="btn-my-location" class="fab" type="button">📍 Minha localização</button>
+          <button id="btn-my-location" class="fab" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><circle cx="12" cy="12" r="7"/></svg>Minha localização</button>
         </div>
 
         <div class="card sharing-card">
@@ -69,11 +100,21 @@
 
       <!-- ============ PESSOAS ============ -->
       <section id="screen-pessoas" class="screen" aria-label="Pessoas">
+        <div class="card" id="account-card" hidden>
+          <h2>Seu círculo</h2>
+          <p class="muted small">Mande o link de convite para seus amigos: quem abrir, entrar e aceitar já vira seu amigo mútuo e entra no chat do seu círculo. A localização continua sendo só entre pares mútuos — entrar no chat não expõe onde ninguém está.</p>
+          <div class="row gap wrap">
+            <button class="primary" type="button" id="btn-copy-invite">Copiar link de convite</button>
+            <button class="ghost" type="button" id="btn-sign-out">Sair da conta</button>
+          </div>
+          <p class="muted small" id="account-info"></p>
+        </div>
+
         <div class="card">
           <h2>Adicionar amigo</h2>
-          <p class="muted small">Adicione por nome ou código. A localização só aparece depois que a pessoa aceitar — aí vocês viram amigos mútuos e ela entra automaticamente no chat do círculo.</p>
+          <p class="muted small" id="add-friend-help">Adicione pelo código da pessoa (ex.: maria#1234). A localização só aparece depois que ela aceitar — aí vocês viram amigos mútuos e entram no chat um do outro.</p>
           <form id="add-friend-form" class="row gap">
-            <input id="add-friend-input" type="text" placeholder="Nome ou código (ex.: maria#1234)" autocomplete="off" required>
+            <input id="add-friend-input" type="text" placeholder="Código do amigo (ex.: maria#1234)" autocomplete="off" required>
             <button class="primary" type="submit">Adicionar</button>
           </form>
           <p class="muted small">Seu código para compartilhar: <strong id="my-code">vitor#2026</strong></p>
@@ -99,6 +140,10 @@
       <section id="screen-chat" class="screen" aria-label="Chat do círculo">
         <div class="chat-head card">
           <strong>Chat do círculo</strong>
+          <label class="circle-picker" id="circle-picker" hidden>
+            <span class="muted small">Círculo:</span>
+            <select id="circle-select" aria-label="Escolher círculo"></select>
+          </label>
           <p class="muted small" id="chat-members"></p>
         </div>
         <div id="chat-messages" aria-live="polite"></div>
@@ -111,7 +156,7 @@
               <input id="sticker-upload" type="file" accept="image/webp,image/png,image/jpeg" multiple hidden>
             </label>
           </div>
-          <p class="muted small">Envie as figurinhas que você usa no WhatsApp/Telegram (.webp, .png ou .jpg). Elas ficam salvas neste aparelho.</p>
+          <p class="muted small">Envie as figurinhas que você usa no WhatsApp/Telegram (.webp, .png ou .jpg). Elas ficam salvas neste aparelho.<span id="sticker-local-note" hidden> Por enquanto as figurinhas ainda não sincronizam: só você vê as que enviar aqui.</span></p>
           <div id="sticker-grid"></div>
         </div>
 
@@ -123,13 +168,15 @@
       </section>
     </main>
 
-    <nav class="tabbar" aria-label="Navegação principal">
-      <button type="button" data-screen="mapa" class="tab active"><span>🗺️</span>Mapa</button>
-      <button type="button" data-screen="pessoas" class="tab"><span>👥</span>Pessoas</button>
-      <button type="button" data-screen="chat" class="tab"><span>💬</span>Chat <span id="chat-badge" class="tab-badge" hidden></span></button>
+    <nav class="tabbar" id="main-nav" aria-label="Navegação principal">
+      <button type="button" data-screen="mapa" class="tab active"><span class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11A6.5 6.5 0 0 1 12 3.5 6.5 6.5 0 0 1 18.5 10C18.5 15.4 12 21 12 21Z"/><circle cx="12" cy="10" r="2.6" fill="currentColor" stroke="none"/></svg></span>Mapa</button>
+      <button type="button" data-screen="pessoas" class="tab"><span class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M3 20c.7-3.2 3-5 6-5s5.3 1.8 6 5"/><path d="M15.5 5.6a3.5 3.5 0 0 1 0 5.8M17.8 15.3c1.7.7 2.8 2.3 3.2 4.7"/></svg></span>Pessoas</button>
+      <button type="button" data-screen="chat" class="tab"><span class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/><circle cx="8.2" cy="12" r="1.15" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.15" fill="currentColor" stroke="none"/><circle cx="15.8" cy="12" r="1.15" fill="currentColor" stroke="none"/></svg></span>Chat<span id="chat-badge" class="tab-badge" hidden></span></button>
     </nav>
   </div>
 
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="app.js"></script>
 </body>
