@@ -98,7 +98,7 @@ alternada nas listas (−3°/+3°), como figurinha colada.
 | **Lista de pessoas** | Cada pessoa é um card próprio (não uma lista grudada), avatar sticker inclinado, bolinha de online com halo. |
 | **Pills de status** | “Mútuo” = menta; “Pendente · sem localização” = manteiga. Cor nunca é o único sinal: o texto diz o status. |
 | **Balões de chat** | Recebido: branco com borda e sombra. Enviado: gradiente menta. Cantinho assimétrico do lado de quem fala. |
-| **Mensagem de sistema** | Pílula manteiga tracejada, centralizada (ex.: “fulano entrou no círculo”). |
+| **Mensagem de sistema** | Pílula manteiga tracejada, centralizada (ex.: “fulano entrou no chat geral”). |
 | **Figurinha enviada** | Sem balão: sombra de sticker e leve giro (±2°). |
 | **Gaveta de figurinhas** | Cartela com fundos pastel alternados (menta, manteiga, coral, lavanda); hover gira e cresce. |
 | **Barra de escrever** | Pílula flutuante com blur, botão de figurinhas redondo manteiga. |
@@ -108,7 +108,7 @@ alternada nas listas (−3°/+3°), como figurinha colada.
 ## Regras de uso
 
 1. **A regra mútua aparece sempre.** Badge na topbar em todas as telas;
-   pendente nunca aparece no mapa nem no chat, e a pill dele diz
+   pendente nunca aparece no mapa (no chat geral todo mundo com perfil aparece), e a pill dele diz
    “sem localização” por extenso.
 2. **Cor decorativa ≠ cor de texto.** `--primary-bright`, `--coral` e
    `--butter` são para enfeite; texto usa as versões `-strong`/`-ink`,

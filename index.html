@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Posso Buscar — protótipo</title>
-  <meta name="description" content="Protótipo de app estilo Buscar (Find My) com chat do círculo e figurinhas. Localização só entre amigos mútuos.">
+  <meta name="description" content="Protótipo de app estilo Buscar (Find My) com chat geral e figurinhas. Localização só entre amigos mútuos.">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6fbee">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c2420">
   <link rel="manifest" href="manifest.webmanifest">
@@ -41,7 +41,7 @@
     <!-- ============ LOGIN (link mágico) ============ -->
     <section id="auth-screen" class="card auth-card" hidden aria-label="Entrar">
       <h2>Entrar no Posso Buscar</h2>
-      <p class="muted small">Sem senha: a gente te manda um link mágico no e-mail. Sua localização só aparece para amigos mútuos, e só se você ligar o compartilhamento.</p>
+      <p class="muted small">Sem senha: a gente te manda um link mágico no e-mail. Ao criar seu perfil você já entra no chat geral de todo mundo. Sua localização só aparece para amigos mútuos, e só se você ligar o compartilhamento.</p>
       <form id="auth-form" class="stack-form">
         <input id="auth-email" type="email" placeholder="seu@email.com" autocomplete="email" required>
         <button class="primary" type="submit" id="auth-submit">Enviar link mágico</button>
@@ -52,7 +52,7 @@
     <!-- ============ PRIMEIRO LOGIN: NOME ============ -->
     <section id="profile-screen" class="card auth-card" hidden aria-label="Criar perfil">
       <h2>Como seus amigos vão te ver?</h2>
-      <p class="muted small">Escolha um nome de exibição. A gente gera seu código de convite a partir dele.</p>
+      <p class="muted small">Escolha um nome de exibição. A gente gera seu código de convite a partir dele e você já entra no chat geral.</p>
       <form id="profile-form" class="stack-form">
         <input id="profile-name" type="text" placeholder="Seu nome (ex.: Vitor)" autocomplete="name" maxlength="60" required>
         <button class="primary" type="submit" id="profile-submit">Criar meu perfil</button>
@@ -89,7 +89,7 @@
       <section id="screen-pessoas" class="screen" aria-label="Pessoas">
         <div class="card">
           <h2>Adicionar amigo</h2>
-          <p class="muted small" id="add-friend-help">Adicione pelo código da pessoa (ex.: maria#1234). A localização só aparece depois que ela aceitar — aí vocês viram amigos mútuos e entram no chat um do outro.</p>
+          <p class="muted small" id="add-friend-help">Adicione pelo código da pessoa (ex.: maria#1234). A localização só aparece depois que ela aceitar — aí vocês viram amigos mútuos. O chat geral já é de todo mundo com perfil, sem precisar de amizade.</p>
           <form id="add-friend-form" class="row gap">
             <input id="add-friend-input" type="text" placeholder="Código do amigo (ex.: maria#1234)" autocomplete="off" required>
             <button class="primary" type="submit">Adicionar</button>
@@ -106,11 +106,10 @@
       </section>
 
       <!-- ============ CHAT ============ -->
-      <section id="screen-chat" class="screen" aria-label="Chat do círculo">
+      <section id="screen-chat" class="screen" aria-label="Chat geral">
         <div class="chat-head card">
-          <strong>Chat do círculo</strong>
+          <strong>💬 Chat geral</strong>
           <p class="muted small" id="chat-members"></p>
-          <div id="circle-list" class="circle-list" aria-label="Suas conversas"></div>
         </div>
         <div id="chat-messages" aria-live="polite"></div>
 
@@ -128,7 +127,7 @@
 
         <form id="chat-form" class="chat-bar">
           <button type="button" id="btn-stickers" aria-label="Abrir figurinhas" aria-expanded="false">😊</button>
-          <input id="chat-input" type="text" placeholder="Mensagem para o círculo…" autocomplete="off">
+          <input id="chat-input" type="text" placeholder="Mensagem para todo mundo…" autocomplete="off">
           <button class="primary" type="submit">Enviar</button>
         </form>
       </section>
@@ -150,7 +149,7 @@
           <div class="row between">
             <div>
               <strong>Compartilhar minha localização</strong>
-              <p class="muted small">Só quem é seu amigo <em>mútuo</em> (você adicionou e a pessoa aceitou, ou vice-versa) consegue ver onde você está. Pendentes não veem nada, e entrar no chat não expõe sua localização.</p>
+              <p class="muted small">Só quem é seu amigo <em>mútuo</em> (você adicionou e a pessoa aceitou, ou vice-versa) consegue ver onde você está. Pendentes não veem nada, e estar no chat geral não expõe sua localização.</p>
             </div>
             <label class="switch" aria-label="Compartilhar minha localização">
               <input type="checkbox" id="toggle-sharing">
@@ -172,8 +171,8 @@
         <ul id="emoji-contacts" class="list"></ul>
 
         <div class="card" id="account-card" hidden>
-          <h2>Seu círculo</h2>
-          <p class="muted small">Mande o link de convite para seus amigos: quem abrir, entrar e aceitar já vira seu amigo mútuo e entra no chat do seu círculo. A localização continua sendo só entre pares mútuos — entrar no chat não expõe onde ninguém está.</p>
+          <h2>Convidar amigos</h2>
+          <p class="muted small">Todo mundo que criar perfil já entra no chat geral automaticamente. Mande o link de convite para virar amigo <em>mútuo</em> de quem abrir e entrar — é a amizade mútua que libera ver a localização um do outro. Estar no chat não expõe onde ninguém está.</p>
           <div class="row gap wrap">
             <button class="primary" type="button" id="btn-copy-invite">Copiar link de convite</button>
             <button class="ghost" type="button" id="btn-sign-out">Sair da conta</button>

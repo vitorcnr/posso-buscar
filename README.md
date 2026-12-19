@@ -2,23 +2,23 @@
 
 Protótipo de um app inspirado no **Buscar (Find My)** do iPhone, com **chat integrado** e **figurinhas** estilo WhatsApp/Telegram. É um **PWA** (app web instalável na tela inicial), feito em HTML/CSS/JS puro, sem etapa de build — pronto para publicar no GitHub Pages.
 
-> ⚠️ **Dois modos:** sem backend configurado, o app roda em **modo demonstração** (amigos, localizações e mensagens simulados neste aparelho). Com o Supabase configurado (veja [SETUP.md](SETUP.md)), ele vira o **MVP testável com amigos**: contas por link mágico, localização real só entre amigos mútuos e chat do círculo em tempo real.
+> ⚠️ **Dois modos:** sem backend configurado, o app roda em **modo demonstração** (amigos, localizações e mensagens simulados neste aparelho). Com o Supabase configurado (veja [SETUP.md](SETUP.md)), ele vira o **MVP testável com amigos**: contas por link mágico, localização real só entre amigos mútuos e um chat geral em tempo real para todo mundo com perfil.
 
 ## A ideia
 
 - Você adiciona amigos e vê a localização deles em tempo real no mapa, como no Buscar.
 - **Regra central de privacidade: a localização só é visível entre quem se adicionou mutuamente.** Se você adicionou alguém e a pessoa ainda não aceitou (ou vice-versa), nenhum dos dois vê a localização do outro.
-- Ao virar amigo mútuo, a pessoa **entra automaticamente no chat do círculo**, junto com todos os seus outros amigos mútuos — sem precisar criar grupo manualmente.
+- O chat é **um só, geral**: todo mundo que criar perfil entra automaticamente e pode conversar, mesmo sem amizade mútua com todos (o app é de uso pessoal, só amigos do dono). Amizade mútua continua sendo o que libera a **localização**.
 - No chat dá para mandar texto e **figurinhas**, incluindo as suas: toque em 😊 → “＋ Minhas figurinhas” e envie os arquivos `.webp`, `.png` ou `.jpg` que você usa no WhatsApp/Telegram. Elas ficam salvas neste aparelho.
 
 ## O que funciona no modo demonstração (sem backend)
 
 - Mapa em tela cheia (Leaflet + OpenStreetMap) com pins dos amigos mútuos se movendo em tempo real (simulação), distância e “visto há X”. Se o mapa não carregar (offline), aparece um mapa de reserva com as posições aproximadas.
 - Botão “Minha localização” usando a Geolocation API (só com a sua permissão).
-- Aba **Pessoas**: amigos mútuos, convites pendentes (enviados e recebidos, com botão Aceitar) e adicionar amigo por nome/código — o aceite é simulado após alguns segundos, a pessoa vira mútua, aparece no mapa e entra no chat com mensagem de sistema.
+- Aba **Pessoas**: amigos mútuos, convites pendentes (enviados e recebidos, com botão Aceitar) e adicionar amigo por nome/código — o aceite é simulado após alguns segundos, a pessoa vira mútua e aparece no mapa (no chat geral ela já estava).
 - Interruptor “Compartilhar minha localização” + precisão **Precisa / Aproximada (~1 km) / Pausar**.
 - Aba **Chat**: mensagens simuladas dos amigos, enviar texto, gaveta de figurinhas (exemplos embutidos + upload das suas), histórico e figurinhas salvos localmente (`localStorage`).
-- Visual mobile-first estilo iOS, com abas Mapa / Pessoas / Chat e modo escuro seguindo o sistema (`prefers-color-scheme`).
+- Visual mobile-first estilo iOS, com abas Mapa / Chat / Perfil / Pessoas e modo escuro seguindo o sistema (`prefers-color-scheme`).
 - Instalável na tela inicial (manifest + service worker com cache do app para abrir offline).
 
 ## MVP testável com amigos (Supabase)
@@ -27,16 +27,18 @@ Com o backend ligado, o app ganha contas e dados de verdade, mantendo o
 frontend estático no GitHub Pages:
 
 - **Login sem senha** por link mágico no e-mail; no primeiro acesso a pessoa
-  escolhe o nome e ganha um código de convite (`nome#1234`) e um círculo.
-- **Convite por link** (`?convite=TOKEN`): quem abre, entra e aceita já vira
-  amigo mútuo do dono e entra no chat do círculo dele. Também dá para
-  adicionar pelo código e aceitar/recusar pedidos.
+  escolhe o nome, ganha um código de convite (`nome#1234`) e já entra no
+  **chat geral** automaticamente.
+- **Convite por link** (`?convite=nome#1234`): quem abre, entra e aceita já
+  vira amigo mútuo de quem convidou (é isso que libera a localização entre
+  os dois). Também dá para adicionar pelo código e aceitar/recusar pedidos.
+  O chat não depende de convite nem de amizade: criou perfil, está dentro.
 - **Localização real em tempo real** (Realtime) só entre amigos mútuos que
   ligarem o compartilhamento — consentimento separado de entrar no chat.
   Pausar/desligar apaga a posição do servidor; precisão aproximada arredonda
   ~1 km antes de enviar; só a última posição é guardada, sem histórico.
-- **Chat básico do círculo** com histórico e mensagens em tempo real,
-  lista de conversas com prévia e badge de não lidas por círculo.
+- **Chat geral único** com histórico e mensagens em tempo real e badge de
+  não lidas. Sem seletor de conversas: é uma conversa só para todo mundo.
 - **Mapa em tela cheia** abrindo na sua localização, chips de amigos sobre
   o mapa (tocar num nome centraliza no pin da pessoa), aba **Perfil** com
   compartilhamento de localização e **emoji para cada contato**.
@@ -107,8 +109,8 @@ Para sair do protótipo, o caminho mais simples é um backend gerenciado com tem
 
 - `locations`: um usuário só pode **ler** a localização de outro se existir uma `friendships` com `status = 'accepted'` entre os dois; só pode **escrever** a própria.
 - Compartilhar é opt-in: interruptor liga/desliga, precisão aproximada arredonda as coordenadas no cliente antes de enviar, e pausar para de enviar (amigos veem “última posição há X”).
-- Chat do círculo: ao aceitar uma amizade, a pessoa passa a ter acesso ao chat; mensagens antigas — decidir se quem entra vê o histórico ou só da entrada em diante (recomendado: só da entrada em diante).
-- Bloquear/remover amigo revoga na hora o acesso à localização e ao chat.
+- Chat geral: todo perfil lê/envia e vê o histórico recente (decisão do uso pessoal entre amigos). Se um dia o app abrir para mais gente, revisitar histórico/moderação.
+- Remover amigo revoga na hora o acesso à localização (o chat geral continua para todo mundo com perfil).
 
 **Tempo real:** o cliente envia a própria posição a cada X segundos/metros (com o app aberto, no PWA) e assina as atualizações de `locations` e `circle_messages` via Realtime/WebSocket. Para economizar bateria e dados, enviar só quando se mover > ~25 m ou a cada 30 s.
 
@@ -126,6 +128,7 @@ posso-buscar/
 ├── config.js             # URL + anon key do Supabase (vazio = modo demo)
 ├── supabase/schema.sql   # tabelas, RLS, RPCs de convite, Realtime
 ├── supabase/migration-002.sql  # emojis + mescla de círculos duplicados
+├── supabase/migration-003.sql  # chat geral único para todo mundo com perfil
 ├── SETUP.md              # passo a passo para ligar o backend
 ├── DESIGN.md             # design system documentado
 ├── manifest.webmanifest  # instalação como PWA

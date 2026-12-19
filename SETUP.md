@@ -36,11 +36,14 @@ sem histórico), `circles`, `circle_members`, `messages`, `contact_emojis`,
 as políticas de Row Level Security (localização só entre amigos mútuos com
 compartilhamento ligado), as funções de convite e o Realtime.
 
-> **Banco já existia antes dos ajustes de uso real?** Rode também
-> [`supabase/migration-002.sql`](supabase/migration-002.sql) no SQL Editor
-> (emojis dos contatos + chat unificado: mescla círculos duplicados com os
-> mesmos membros, juntando as mensagens divididas numa conversa só).
-> É idempotente — pode rodar de novo sem duplicar nada.
+> **Banco já existia antes?** Rode as migrations que faltarem, em ordem,
+> no SQL Editor: [`supabase/migration-002.sql`](supabase/migration-002.sql)
+> (emojis dos contatos) e
+> [`supabase/migration-003.sql`](supabase/migration-003.sql) (chat geral
+> único: move todo o histórico para uma conversa só, coloca todos os
+> perfis dentro e apaga os círculos antigos). São idempotentes — pode
+> rodar de novo sem duplicar nada. Rode a migration-003 **antes ou junto**
+> do deploy do cliente novo.
 
 ## 3. Configurar o login por link mágico
 
@@ -80,16 +83,18 @@ pessoa só enxerga o que as políticas permitem. **Nunca** coloque a chave
 ## 5. Testar com amigos
 
 1. Abra o app publicado, entre com seu e-mail (link mágico), escolha seu
-   nome. Seu perfil e seu círculo são criados na hora.
-2. Na aba **Pessoas**, toque em **Copiar link de convite** e mande para os
+   nome. Seu perfil é criado e você já entra no **chat geral**.
+2. Na aba **Perfil**, toque em **Copiar link de convite** e mande para os
    amigos (WhatsApp serve).
-3. Cada amigo abre o link, entra com o e-mail dele, escolhe o nome — e já
-   cai como seu **amigo mútuo** e dentro do **chat do seu círculo**.
+3. Cada amigo abre o link, entra com o e-mail dele, escolhe o nome — já
+   entra no **chat geral** (como todo mundo com perfil) e cai como seu
+   **amigo mútuo**.
    - Alternativa: trocar códigos (`nome#1234`) na aba Pessoas e aceitar o
-     pedido. Nesse fluxo, cada um entra no círculo do outro.
+     pedido. O chat não depende disso: sem amizade nenhuma, a pessoa já
+     conversa no chat geral; a amizade só libera a localização.
 4. Para verem a localização um do outro, **os dois** precisam ligar
-   **“Compartilhar minha localização”** na aba Mapa e permitir a
-   geolocalização no navegador. Entrar no chat **não** liga a localização:
+   **“Compartilhar minha localização”** na aba Perfil e permitir a
+   geolocalização no navegador. Estar no chat **não** liga a localização:
    são consentimentos separados.
 5. Testem: andar um pouco com o app aberto e ver o pin se mover; pausar e
    ver o pin sumir; mandar mensagem no chat e ver chegar na hora.
@@ -126,11 +131,12 @@ pessoa só enxerga o que as políticas permitem. **Nunca** coloque a chave
       antes de enviar.
 - [x] **Remover amigo** apaga a amizade e corta o acesso à localização
       imediatamente, nos dois sentidos.
-- [x] O token do link de convite só é visível para o dono do círculo
-      (membros não conseguem lê-lo nem convidar por conta própria).
-- [ ] Lembre seus amigos: quem tem o link de convite e faz login entra no
-      seu círculo e vira seu amigo mútuo. Trate o link como uma chave —
-      mande só para quem você quer no círculo.
+- [x] O chat é geral para todo mundo com perfil (decisão de uso pessoal);
+      a localização continua só entre amigos mútuos.
+- [ ] Lembre seus amigos: quem tem seu link de convite, faz login e cria
+      perfil vira seu amigo mútuo (e pode ver sua localização se você
+      ligar o compartilhamento). Trate o link como uma chave — mande só
+      para quem você quer como mútuo.
 
 ## Problemas comuns
 
@@ -139,6 +145,6 @@ pessoa só enxerga o que as políticas permitem. **Nunca** coloque a chave
 | Banner “modo demonstração” continua | `config.js` vazio, com erro de digitação, ou Pages ainda não atualizou (espera 2 min e recarrega) |
 | Link do e-mail abre página errada / não loga | Site URL / Redirect URLs não configuradas (passo 3) |
 | “Link enviado” mas e-mail não chega | Spam, ou limite de e-mails do plano gratuito — espera uma hora ou configura SMTP |
-| Amigo entrou no chat mas não vejo no mapa | Ele ainda não ligou “Compartilhar minha localização” ou não permitiu geolocalização |
+| Amigo está no chat mas não vejo no mapa | Falta amizade mútua entre vocês, ou ele ainda não ligou “Compartilhar minha localização” / não permitiu geolocalização |
 | Pin congelado em “visto há X” | App fechado/em segundo plano no iPhone (limitação do PWA) |
 | Tudo parou depois de dias sem usar | Projeto gratuito pausado — restaure no painel do Supabase |
