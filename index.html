@@ -69,47 +69,24 @@
             <p class="fallback-note">Mapa offline — mostrando posições aproximadas dos amigos mútuos.</p>
             <div id="fallback-pins"></div>
           </div>
-          <button id="btn-my-location" class="fab" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><circle cx="12" cy="12" r="7"/></svg>Minha localização</button>
+          <div id="friend-chips" class="friend-chips" aria-label="Amigos mútuos — toque para ver onde a pessoa está"></div>
+          <div id="map-person-card" class="map-person-card" hidden>
+            <div class="avatar" id="map-person-avatar">?</div>
+            <div class="person-info">
+              <strong id="map-person-name"></strong>
+              <span class="muted small" id="map-person-detail"></span>
+            </div>
+            <button class="ghost" type="button" id="btn-close-person-card" aria-label="Fechar detalhes">✕</button>
+          </div>
+          <button id="btn-my-location" class="fab following" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><circle cx="12" cy="12" r="7"/></svg><span id="btn-my-location-label">Seguindo você</span></button>
         </div>
 
-        <div class="card sharing-card">
-          <div class="row between">
-            <div>
-              <strong>Compartilhar minha localização</strong>
-              <p class="muted small">Só quem é seu amigo <em>mútuo</em> (você adicionou e a pessoa aceitou, ou vice-versa) consegue ver onde você está. Pendentes não veem nada.</p>
-            </div>
-            <label class="switch" aria-label="Compartilhar minha localização">
-              <input type="checkbox" id="toggle-sharing" checked>
-              <span class="slider"></span>
-            </label>
-          </div>
-          <div class="row gap wrap" id="precision-controls">
-            <span class="muted small">Precisão:</span>
-            <div class="segmented" role="group" aria-label="Precisão da localização">
-              <button type="button" data-precision="precisa" class="seg active">Precisa</button>
-              <button type="button" data-precision="aproximada" class="seg">Aproximada</button>
-              <button type="button" data-precision="pausada" class="seg">Pausar</button>
-            </div>
-            <span id="sharing-status" class="muted small"></span>
-          </div>
-        </div>
-
-        <h2 class="section-title">Amigos mútuos no mapa</h2>
+        <h2 class="section-title">Amigos mútuos <span class="muted small">(toque num nome para ver onde a pessoa está)</span></h2>
         <ul id="map-friend-list" class="list"></ul>
       </section>
 
       <!-- ============ PESSOAS ============ -->
       <section id="screen-pessoas" class="screen" aria-label="Pessoas">
-        <div class="card" id="account-card" hidden>
-          <h2>Seu círculo</h2>
-          <p class="muted small">Mande o link de convite para seus amigos: quem abrir, entrar e aceitar já vira seu amigo mútuo e entra no chat do seu círculo. A localização continua sendo só entre pares mútuos — entrar no chat não expõe onde ninguém está.</p>
-          <div class="row gap wrap">
-            <button class="primary" type="button" id="btn-copy-invite">Copiar link de convite</button>
-            <button class="ghost" type="button" id="btn-sign-out">Sair da conta</button>
-          </div>
-          <p class="muted small" id="account-info"></p>
-        </div>
-
         <div class="card">
           <h2>Adicionar amigo</h2>
           <p class="muted small" id="add-friend-help">Adicione pelo código da pessoa (ex.: maria#1234). A localização só aparece depois que ela aceitar — aí vocês viram amigos mútuos e entram no chat um do outro.</p>
@@ -126,25 +103,14 @@
         <h2 class="section-title">Pendentes <span class="muted small">(sem acesso à localização)</span></h2>
         <ul id="pending-list" class="list"></ul>
 
-        <div class="card">
-          <h2>Instalar na tela inicial</h2>
-          <ol class="muted small install-steps">
-            <li><strong>iPhone (Safari):</strong> toque em Compartilhar → “Adicionar à Tela de Início”.</li>
-            <li><strong>Android (Chrome):</strong> menu ⋮ → “Instalar app” / “Adicionar à tela inicial”.</li>
-          </ol>
-          <p class="muted small">No iOS, um PWA só atualiza a localização com o app aberto (limitação da Apple). Veja o README para detalhes.</p>
-        </div>
       </section>
 
       <!-- ============ CHAT ============ -->
       <section id="screen-chat" class="screen" aria-label="Chat do círculo">
         <div class="chat-head card">
           <strong>Chat do círculo</strong>
-          <label class="circle-picker" id="circle-picker" hidden>
-            <span class="muted small">Círculo:</span>
-            <select id="circle-select" aria-label="Escolher círculo"></select>
-          </label>
           <p class="muted small" id="chat-members"></p>
+          <div id="circle-list" class="circle-list" aria-label="Suas conversas"></div>
         </div>
         <div id="chat-messages" aria-live="polite"></div>
 
@@ -166,13 +132,96 @@
           <button class="primary" type="submit">Enviar</button>
         </form>
       </section>
+
+      <!-- ============ PERFIL ============ -->
+      <section id="screen-perfil" class="screen" aria-label="Perfil">
+        <div class="card profile-card">
+          <div class="row gap">
+            <button class="avatar avatar-btn" id="btn-my-emoji" type="button" aria-label="Escolher meu emoji">🙂</button>
+            <div class="person-info">
+              <strong id="profile-my-name">Você</strong>
+              <span class="muted small">Seu código: <strong id="profile-my-code">—</strong></span>
+            </div>
+          </div>
+          <p class="muted small">Toque no seu emoji para trocar. Ele aparece no seu pin, nas listas e no chat.</p>
+        </div>
+
+        <div class="card sharing-card">
+          <div class="row between">
+            <div>
+              <strong>Compartilhar minha localização</strong>
+              <p class="muted small">Só quem é seu amigo <em>mútuo</em> (você adicionou e a pessoa aceitou, ou vice-versa) consegue ver onde você está. Pendentes não veem nada, e entrar no chat não expõe sua localização.</p>
+            </div>
+            <label class="switch" aria-label="Compartilhar minha localização">
+              <input type="checkbox" id="toggle-sharing">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="row gap wrap" id="precision-controls">
+            <span class="muted small">Precisão:</span>
+            <div class="segmented" role="group" aria-label="Precisão da localização">
+              <button type="button" data-precision="precisa" class="seg active">Precisa</button>
+              <button type="button" data-precision="aproximada" class="seg">Aproximada</button>
+              <button type="button" data-precision="pausada" class="seg">Pausar</button>
+            </div>
+            <span id="sharing-status" class="muted small"></span>
+          </div>
+        </div>
+
+        <h2 class="section-title">Emojis dos contatos <span class="muted small">(só você vê a sua escolha)</span></h2>
+        <ul id="emoji-contacts" class="list"></ul>
+
+        <div class="card" id="account-card" hidden>
+          <h2>Seu círculo</h2>
+          <p class="muted small">Mande o link de convite para seus amigos: quem abrir, entrar e aceitar já vira seu amigo mútuo e entra no chat do seu círculo. A localização continua sendo só entre pares mútuos — entrar no chat não expõe onde ninguém está.</p>
+          <div class="row gap wrap">
+            <button class="primary" type="button" id="btn-copy-invite">Copiar link de convite</button>
+            <button class="ghost" type="button" id="btn-sign-out">Sair da conta</button>
+          </div>
+          <p class="muted small" id="account-info"></p>
+        </div>
+
+        <div class="card">
+          <h2>Instalar na tela inicial</h2>
+          <ol class="muted small install-steps">
+            <li><strong>iPhone (Safari):</strong> toque em Compartilhar → “Adicionar à Tela de Início”.</li>
+            <li><strong>Android (Chrome):</strong> menu ⋮ → “Instalar app” / “Adicionar à tela inicial”.</li>
+          </ol>
+          <p class="muted small">No iOS, um PWA só atualiza a localização com o app aberto (limitação da Apple). Veja o README para detalhes.</p>
+        </div>
+      </section>
     </main>
 
     <nav class="tabbar" id="main-nav" aria-label="Navegação principal">
       <button type="button" data-screen="mapa" class="tab active"><span class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11A6.5 6.5 0 0 1 12 3.5 6.5 6.5 0 0 1 18.5 10C18.5 15.4 12 21 12 21Z"/><circle cx="12" cy="10" r="2.6" fill="currentColor" stroke="none"/></svg></span>Mapa</button>
-      <button type="button" data-screen="pessoas" class="tab"><span class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M3 20c.7-3.2 3-5 6-5s5.3 1.8 6 5"/><path d="M15.5 5.6a3.5 3.5 0 0 1 0 5.8M17.8 15.3c1.7.7 2.8 2.3 3.2 4.7"/></svg></span>Pessoas</button>
       <button type="button" data-screen="chat" class="tab"><span class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/><circle cx="8.2" cy="12" r="1.15" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.15" fill="currentColor" stroke="none"/><circle cx="15.8" cy="12" r="1.15" fill="currentColor" stroke="none"/></svg></span>Chat<span id="chat-badge" class="tab-badge" hidden></span></button>
+      <button type="button" data-screen="perfil" class="tab"><span class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-3.8 3.8-6 7.5-6s6.7 2.2 7.5 6"/></svg></span>Perfil</button>
+      <button type="button" data-screen="pessoas" class="tab"><span class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M3 20c.7-3.2 3-5 6-5s5.3 1.8 6 5"/><path d="M15.5 5.6a3.5 3.5 0 0 1 0 5.8M17.8 15.3c1.7.7 2.8 2.3 3.2 4.7"/></svg></span>Pessoas</button>
     </nav>
+
+    <!-- ============ POPUP: ATIVAR LOCALIZAÇÃO ============ -->
+    <div id="location-modal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="location-modal-title">
+        <div class="modal-emoji" aria-hidden="true">📍</div>
+        <h2 id="location-modal-title">Posso te buscar?</h2>
+        <p class="muted">Ative sua localização para seus amigos mútuos te verem no mapa — e você ver onde eles estão. Só amigos mútuos veem, você pode pausar quando quiser e a gente guarda só sua última posição, sem histórico.</p>
+        <button class="primary modal-main-btn" type="button" id="btn-enable-location">Ativar localização</button>
+        <button class="ghost modal-main-btn" type="button" id="btn-dismiss-location">Agora não</button>
+      </div>
+    </div>
+
+    <!-- ============ POPUP: ESCOLHER EMOJI ============ -->
+    <div id="emoji-modal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="emoji-modal-title">
+        <h2 id="emoji-modal-title">Escolher emoji</h2>
+        <p class="muted small" id="emoji-modal-subtitle"></p>
+        <div id="emoji-grid" class="emoji-grid"></div>
+        <div class="row gap wrap modal-actions">
+          <button class="ghost danger" type="button" id="btn-clear-emoji">Remover emoji</button>
+          <button class="ghost" type="button" id="btn-close-emoji">Fechar</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="config.js"></script>

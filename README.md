@@ -35,8 +35,11 @@ frontend estático no GitHub Pages:
   ligarem o compartilhamento — consentimento separado de entrar no chat.
   Pausar/desligar apaga a posição do servidor; precisão aproximada arredonda
   ~1 km antes de enviar; só a última posição é guardada, sem histórico.
-- **Chat básico do círculo** com histórico e mensagens em tempo real
-  (seletor quando a pessoa participa de mais de um círculo).
+- **Chat básico do círculo** com histórico e mensagens em tempo real,
+  lista de conversas com prévia e badge de não lidas por círculo.
+- **Mapa em tela cheia** abrindo na sua localização, chips de amigos sobre
+  o mapa (tocar num nome centraliza no pin da pessoa), aba **Perfil** com
+  compartilhamento de localização e **emoji para cada contato**.
 - **Figurinhas continuam locais** neste MVP (não sincronizam ainda).
 - A regra mútua é imposta no servidor com **Row Level Security** — veja
   [`supabase/schema.sql`](supabase/schema.sql).
@@ -117,11 +120,12 @@ Para sair do protótipo, o caminho mais simples é um backend gerenciado com tem
 
 ```
 posso-buscar/
-├── index.html            # telas: Mapa, Pessoas, Chat, Login, Perfil
+├── index.html            # telas: Mapa, Chat, Perfil, Pessoas, Login
 ├── styles.css            # design system "figurinha entre amigos" (DESIGN.md)
 ├── app.js                # modo demo + modo real (Supabase), mapa, chat
 ├── config.js             # URL + anon key do Supabase (vazio = modo demo)
 ├── supabase/schema.sql   # tabelas, RLS, RPCs de convite, Realtime
+├── supabase/migration-002.sql  # emojis + mescla de círculos duplicados
 ├── SETUP.md              # passo a passo para ligar o backend
 ├── DESIGN.md             # design system documentado
 ├── manifest.webmanifest  # instalação como PWA
