@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Posso Buscar — protótipo</title>
   <meta name="description" content="Protótipo de app estilo Buscar (Find My) com chat geral e figurinhas. Localização só entre amigos mútuos.">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3ead9">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141c26">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <!-- iOS: instalar na tela inicial -->
@@ -25,7 +25,7 @@
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none"><path d="M12 21s-6.5-5.6-6.5-11A6.5 6.5 0 0 1 12 3.5 6.5 6.5 0 0 1 18.5 10C18.5 15.4 12 21 12 21Z" fill="#fff"/><path d="M12 13.2s-2.6-1.7-2.6-3.4c0-.9.7-1.6 1.5-1.6.5 0 .9.3 1.1.7.2-.4.6-.7 1.1-.7.8 0 1.5.7 1.5 1.6 0 1.7-2.6 3.4-2.6 3.4Z" fill="#0a84ff"/></svg>
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 21s-6.5-5.6-6.5-11A6.5 6.5 0 0 1 12 3.5 6.5 6.5 0 0 1 18.5 10C18.5 15.4 12 21 12 21Z" fill="#fff"/><path d="M12 13.2s-2.6-1.7-2.6-3.4c0-.9.7-1.6 1.5-1.6.5 0 .9.3 1.1.7.2-.4.6-.7 1.1-.7.8 0 1.5.7 1.5 1.6 0 1.7-2.6 3.4-2.6 3.4Z" fill="#2563a8"/></svg>
         </span>
         <div>
           <h1 id="screen-title">Mapa</h1>
@@ -98,7 +98,7 @@
             <p class="fallback-note">Mapa offline — mostrando posições aproximadas dos amigos mútuos.</p>
             <div id="fallback-pins"></div>
           </div>
-          <div id="friend-chips" class="friend-chips" aria-label="Amigos mútuos — toque para ver onde a pessoa está"></div>
+          <div class="map-title" aria-hidden="true">POSSO BUSCAR</div>
           <div id="map-person-card" class="map-person-card" hidden>
             <div class="avatar" id="map-person-avatar">?</div>
             <div class="person-info">
@@ -110,8 +110,11 @@
           <button id="btn-my-location" class="fab following" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><circle cx="12" cy="12" r="7"/></svg><span id="btn-my-location-label">Seguindo você</span></button>
         </div>
 
-        <h2 class="section-title">Amigos mútuos <span class="muted small">(toque num nome para ver onde a pessoa está)</span></h2>
-        <ul id="map-friend-list" class="list"></ul>
+        <div class="people-sheet">
+          <h2 class="section-title">Pessoas <span class="muted small">(toque num nome para ver onde a pessoa está)</span></h2>
+          <ul id="map-friend-list" class="list"></ul>
+          <p class="muted small freshness-note">Posição de agora aparece como “agora”; se a pessoa fechar o app, fica a última posição conhecida (ex.: “há 2 h”) até ela abrir de novo.</p>
+        </div>
       </section>
 
       <!-- ============ PESSOAS ============ -->
@@ -178,7 +181,7 @@
           <div class="row between">
             <div>
               <strong>Compartilhar minha localização</strong>
-              <p class="muted small">Só quem é seu amigo <em>mútuo</em> (você adicionou e a pessoa aceitou, ou vice-versa) consegue ver onde você está. Pendentes não veem nada, e estar no chat geral não expõe sua localização.</p>
+              <p class="muted small">Só quem é seu amigo <em>mútuo</em> (você adicionou e a pessoa aceitou, ou vice-versa) consegue ver onde você está. Pendentes não veem nada, e estar no chat geral não expõe sua localização. Com o app fechado, sua posição não atualiza: fica a última conhecida até você abrir de novo.</p>
             </div>
             <label class="switch" aria-label="Compartilhar minha localização">
               <input type="checkbox" id="toggle-sharing">
@@ -226,7 +229,7 @@
             <li><strong>iPhone (Safari):</strong> toque em Compartilhar → “Adicionar à Tela de Início”.</li>
             <li><strong>Android (Chrome):</strong> menu ⋮ → “Instalar app” / “Adicionar à tela inicial”.</li>
           </ol>
-          <p class="muted small">No iOS, um PWA só atualiza a localização com o app aberto (limitação da Apple). Veja o README para detalhes.</p>
+          <p class="muted small">Com o app fechado, a localização não atualiza em segundo plano: seus amigos veem sua última posição conhecida e há quanto tempo ela foi registrada. Ao abrir o app, ela atualiza na hora.</p>
         </div>
       </section>
     </main>
@@ -243,7 +246,7 @@
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="location-modal-title">
         <div class="modal-emoji" aria-hidden="true">📍</div>
         <h2 id="location-modal-title">Posso te buscar?</h2>
-        <p class="muted">Ative sua localização para seus amigos mútuos te verem no mapa — e você ver onde eles estão. Só amigos mútuos veem, você pode pausar quando quiser e a gente guarda só sua última posição, sem histórico.</p>
+        <p class="muted">Ative sua localização para seus amigos mútuos te verem no mapa — e você ver onde eles estão. Só amigos mútuos veem, você pode pausar quando quiser e a gente guarda só sua última posição, sem histórico. Com o app fechado, fica essa última posição conhecida.</p>
         <button class="primary modal-main-btn" type="button" id="btn-enable-location">Ativar localização</button>
         <button class="ghost modal-main-btn" type="button" id="btn-dismiss-location">Agora não</button>
       </div>

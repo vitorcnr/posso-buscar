@@ -13,12 +13,12 @@ Protótipo de um app inspirado no **Buscar (Find My)** do iPhone, com **chat int
 
 ## O que funciona no modo demonstração (sem backend)
 
-- Mapa em tela cheia (Leaflet + OpenStreetMap) com pins dos amigos mútuos se movendo em tempo real (simulação), distância e “visto há X”. Se o mapa não carregar (offline), aparece um mapa de reserva com as posições aproximadas.
+- Mapa grande e simplificado (Leaflet + tiles claros CARTO Positron, estilo Find My — sobre o mapa só “POSSO BUSCAR”) com pins dos amigos mútuos se movendo em tempo real (simulação); nomes, distância e frescor (“visto agora”/“há X”) ficam na lista abaixo do mapa. Se o mapa não carregar (offline), aparece um mapa de reserva com as posições aproximadas.
 - Botão “Minha localização” usando a Geolocation API (só com a sua permissão).
 - Aba **Pessoas**: amigos mútuos, convites pendentes (enviados e recebidos, com botão Aceitar) e adicionar amigo por nome/código — o aceite é simulado após alguns segundos, a pessoa vira mútua e aparece no mapa (no chat geral ela já estava).
 - Interruptor “Compartilhar minha localização” + precisão **Precisa / Aproximada (~1 km) / Pausar**.
 - Aba **Chat**: mensagens simuladas dos amigos, enviar texto, gaveta de figurinhas (exemplos embutidos + upload das suas), histórico e figurinhas salvos localmente (`localStorage`).
-- Visual mobile-first estilo iOS, com abas Mapa / Chat / Perfil / Pessoas e modo escuro seguindo o sistema (`prefers-color-scheme`).
+- Visual mobile-first em **bege + azul** (ver [DESIGN.md](DESIGN.md)), com abas Mapa / Chat / Perfil / Pessoas e modo escuro azul-marinho/bege seguindo o sistema (`prefers-color-scheme`).
 - Instalável na tela inicial (manifest + service worker com cache do app para abrir offline).
 
 ## MVP testável com amigos (Supabase)
@@ -39,9 +39,13 @@ frontend estático no GitHub Pages:
   ~1 km antes de enviar; só a última posição é guardada, sem histórico.
 - **Chat geral único** com histórico e mensagens em tempo real e badge de
   não lidas. Sem seletor de conversas: é uma conversa só para todo mundo.
-- **Mapa em tela cheia** abrindo na sua localização, chips de amigos sobre
-  o mapa (tocar num nome centraliza no pin da pessoa), aba **Perfil** com
+- **Mapa grande e limpo** abrindo na sua localização, só com “POSSO BUSCAR”
+  sobre ele; a lista de pessoas fica abaixo do mapa (tocar num nome voa
+  até o pin, com distância e frescor da posição), aba **Perfil** com
   compartilhamento de localização e **emoji para cada contato**.
+- **Frescor honesto:** com o app fechado a posição não atualiza em segundo
+  plano — fica a última conhecida, rotulada (“há 2 h”) e com pin apagado;
+  ao abrir/voltar ao app, ela atualiza na hora.
 - **Figurinhas continuam locais** neste MVP (não sincronizam ainda).
 - A regra mútua é imposta no servidor com **Row Level Security** — veja
   [`supabase/schema.sql`](supabase/schema.sql).
@@ -137,4 +141,4 @@ posso-buscar/
 └── README.md
 ```
 
-Mapa: [Leaflet](https://leafletjs.com/) + dados © colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright), carregados via CDN.
+Mapa: [Leaflet](https://leafletjs.com/) + tiles simplificados [CARTO Positron](https://carto.com/attributions), dados © colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright), carregados via CDN.

@@ -1,49 +1,48 @@
 /*
- * Posso Buscar — design system estilo iOS/Buscar (primeira versão)
+ * Posso Buscar — design system bege + azul, estilo Buscar (Find My)
  * ----------------------------------------------------------------
- * Paleta limpa da primeira versão, a pedido do Vitor: fundo cinza
- * claro do iOS (#f2f2f7), superfícies brancas, azul #0a84ff como
- * acento e verde #30d158 para "online"/switch. Layout e componentes
- * atuais mantidos; só as cores voltaram. Documentação em DESIGN.md.
+ * Paleta pedida pelo Vitor (2026-12-20): tons de bege com azul.
+ * Bege neutro quente e elegante (não é o creme/menta antigo),
+ * azul como cor principal. Mapa limpo e simplificado, só com o
+ * nome do app sobre ele; pessoas ficam na lista abaixo do mapa.
+ * Documentação em DESIGN.md.
  *
  * Organização: 1) tokens  2) base  3) componentes por tela.
- * Todos os ids/classes usados por app.js estão preservados.
  */
 
 /* ============================================================
    1. TOKENS
    ============================================================ */
 :root {
-  /* Paleta — claro (iOS) */
-  --bg: #f2f2f7;              /* cinza claro do iOS */
-  --bg-glow-1: #e5e5ea;
-  --bg-glow-2: #e8f1ff;
-  --bg-glow-3: #e5e5ea;
-  --surface: #ffffff;
-  --surface-2: #e9e9ee;       /* inputs, trilhos, bolha recebida */
-  --surface-butter: #e9e9ee;  /* avisos/badge (neutro) */
-  --surface-coral: #ffe5e3;   /* fundo de perigo/erro */
-  --text: #1c1c1e;
-  --muted: #6e6e73;           /* texto secundário */
-  --border: #d9d9e0;
-  --primary: #0a84ff;         /* azul iOS: botões, bolha "eu", aba ativa */
-  --primary-strong: #0066cc;  /* azul para texto sobre fundo claro */
-  --primary-bright: #409cff;  /* decorativo (gradiente do logo/pin) */
+  /* Paleta — claro (bege + azul) */
+  --bg: #f3ead9;              /* bege clarinho */
+  --bg-glow-1: #e9dcc3;
+  --bg-glow-2: #dbe7f5;       /* respiro azul bem clarinho */
+  --bg-glow-3: #efe3cc;
+  --surface: #fffaf0;         /* off-white bege */
+  --surface-2: #eee1c8;       /* bege mais escuro: inputs, trilhos, bolha recebida */
+  --surface-butter: #f0e2c4;  /* avisos/badge */
+  --surface-coral: #f6ddd3;   /* fundo de perigo/erro */
+  --text: #2e2a24;            /* marrom bem escuro, quase azul-marinho quente */
+  --muted: #66573f;           /* texto secundário (bege escuro) */
+  --border: #d8c8a8;          /* bege mais escuro nas bordas */
+  --primary: #2563a8;         /* azul principal: botões, bolha "eu", aba ativa, pin */
+  --primary-strong: #174a82;  /* azul para texto sobre bege claro */
+  --primary-bright: #4a90c9;  /* decorativo (gradiente do logo/pin) */
   --on-primary: #ffffff;
-  --coral: #ff3b30;           /* vermelho iOS (perigo/badge) */
-  --coral-strong: #d70015;    /* vermelho para texto */
-  --butter: #ffcc00;          /* amarelo iOS, só detalhe */
-  --butter-ink: #3a3a3c;      /* texto sobre neutro claro */
-  --pink: #ff2d55;
-  --lavender: #af52de;
-  --sky: #32ade6;
-  --success: #30d158;         /* verde iOS: online, switch ligado */
-  --bubble-me-1: #0a84ff;
-  --bubble-me-2: #0a84ff;
-  --bubble-them: #e9e9ee;
-  --focus: #0a84ff;
-  --sticker-ring: #ffffff;    /* anel branco dos avatares/pins */
-
+  --coral: #c0392b;           /* perigo/badge */
+  --coral-strong: #9c2b1e;    /* perigo para texto */
+  --butter: #d9a441;          /* dourado bege, só detalhe */
+  --butter-ink: #4a3a1f;      /* texto sobre neutro claro */
+  --pink: #b85c7a;
+  --lavender: #6a6fb0;
+  --sky: #4a90c9;
+  --success: #2f8f5b;         /* online, switch ligado */
+  --bubble-me-1: #2563a8;
+  --bubble-me-2: #2563a8;
+  --bubble-them: #eee1c8;
+  --focus: #2563a8;
+  --sticker-ring: #fffaf0;    /* anel off-white dos avatares/pins */
   /* Raios — arredondado estilo iOS */
   --radius-sm: 12px;
   --radius-md: 16px;
@@ -52,11 +51,11 @@
   --radius-pill: 999px;
 
   /* Sombras neutras e discretas */
-  --shadow-sm: 0 1px 4px rgba(0, 0, 0, .08);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, .10);
-  --shadow-lg: 0 10px 32px rgba(0, 0, 0, .14);
-  --shadow-primary: 0 6px 16px rgba(10, 132, 255, .30);
-  --shadow-sticker: 0 3px 10px rgba(0, 0, 0, .25);
+  --shadow-sm: 0 1px 4px rgba(74, 55, 32, .10);
+  --shadow-md: 0 4px 16px rgba(74, 55, 32, .13);
+  --shadow-lg: 0 10px 32px rgba(74, 55, 32, .17);
+  --shadow-primary: 0 6px 16px rgba(37, 99, 168, .32);
+  --shadow-sticker: 0 3px 10px rgba(74, 55, 32, .28);
 
   /* Espaçamento (escala de 4) */
   --space-1: 4px;  --space-2: 8px;  --space-3: 12px;
@@ -76,36 +75,36 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    /* Paleta — escuro (iOS) */
-    --bg: #000000;
-    --bg-glow-1: #1c1c1e;
-    --bg-glow-2: #14273d;
-    --bg-glow-3: #1c1c1e;
-    --surface: #1c1c1e;
-    --surface-2: #2c2c2e;
-    --surface-butter: #2c2c2e;
-    --surface-coral: #3a2321;
-    --text: #f2f2f7;
-    --muted: #98989f;
-    --border: #38383a;
-    --primary: #0a84ff;
-    --primary-strong: #409cff;  /* azul para texto no escuro */
-    --primary-bright: #64d2ff;
+    /* Paleta — escuro (azul-marinho + bege) */
+    --bg: #141c26;
+    --bg-glow-1: #1c2a3a;
+    --bg-glow-2: #243447;
+    --bg-glow-3: #2a241c;
+    --surface: #1e2a38;
+    --surface-2: #2c3e52;
+    --surface-butter: #3d3423;
+    --surface-coral: #402b26;
+    --text: #f3ead9;          /* bege clarinho */
+    --muted: #c9b995;
+    --border: #3d4f63;
+    --primary: #2f74b8;
+    --primary-strong: #8fc1ec;  /* azul para texto no escuro */
+    --primary-bright: #7db3e0;
     --on-primary: #ffffff;
-    --coral: #ff453a;
-    --coral-strong: #ff6961;
-    --butter: #ffd60a;
-    --butter-ink: #f2f2f7;
-    --success: #30d158;
-    --bubble-me-1: #0a84ff;
-    --bubble-me-2: #0a84ff;
-    --bubble-them: #2c2c2e;
-    --focus: #409cff;
-    --sticker-ring: #f2f2f7;
+    --coral: #e5735f;
+    --coral-strong: #f0a08f;
+    --butter: #d9a441;
+    --butter-ink: #f3ead9;
+    --success: #4cc38a;
+    --bubble-me-1: #2f74b8;
+    --bubble-me-2: #2f74b8;
+    --bubble-them: #2c3e52;
+    --focus: #8fc1ec;
+    --sticker-ring: #f3ead9;
     --shadow-sm: 0 1px 4px rgba(0, 0, 0, .40);
     --shadow-md: 0 4px 16px rgba(0, 0, 0, .45);
     --shadow-lg: 0 10px 32px rgba(0, 0, 0, .55);
-    --shadow-primary: 0 6px 16px rgba(10, 132, 255, .35);
+    --shadow-primary: 0 6px 16px rgba(47, 116, 184, .35);
     --shadow-sticker: 0 3px 10px rgba(0, 0, 0, .55);
   }
 }
@@ -767,47 +766,6 @@ button:disabled { opacity: .55; cursor: wait; }
   #map, #map-fallback { height: 64dvh; min-height: 400px; }
 }
 
-/* Fileira de amigos sobre o mapa: tocar = ver onde a pessoa está */
-.friend-chips {
-  position: absolute; top: var(--space-3); left: var(--space-3); right: var(--space-3);
-  z-index: 500;
-  display: flex; gap: var(--space-2);
-  overflow-x: auto; padding: 2px 2px 6px;
-  scrollbar-width: none;
-}
-.friend-chips::-webkit-scrollbar { display: none; }
-.friend-chip {
-  flex: none; min-height: 48px;
-  display: inline-flex; align-items: center; gap: var(--space-2);
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(12px) saturate(1.4);
-  -webkit-backdrop-filter: blur(12px) saturate(1.4);
-  border: 2px solid var(--border);
-  border-radius: var(--radius-pill);
-  padding: 5px 14px 5px 6px;
-  font-weight: 800; font-size: var(--text-sm); color: var(--text);
-  box-shadow: var(--shadow-md);
-}
-.friend-chip.selected {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 30%, transparent), var(--shadow-md);
-}
-.friend-chip.not-sharing { opacity: .75; }
-.chip-avatar {
-  width: 36px; height: 36px; border-radius: 50%; flex: none;
-  color: #fff; font-weight: 800; font-size: 14px;
-  display: grid; place-items: center;
-  border: 2.5px solid var(--sticker-ring);
-  box-shadow: var(--shadow-sticker);
-}
-.chip-status { font-size: 13px; }
-.friend-chips-empty {
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  border: 1.5px dashed var(--border);
-  border-radius: var(--radius-pill);
-  padding: 10px 16px;
-  font-size: var(--text-sm); font-weight: 700; color: var(--muted);
-}
 
 /* Card da pessoa focada, sobre o mapa */
 .map-person-card {
@@ -833,7 +791,7 @@ button:disabled { opacity: .55; cursor: wait; }
               var(--shadow-sticker);
   z-index: 2;
 }
-.pin-avatar.has-emoji, .avatar.has-emoji, .chip-avatar { font-size: 22px; }
+.pin-avatar.has-emoji, .avatar.has-emoji { font-size: 22px; }
 .avatar.has-emoji { font-size: 26px; }
 .fallback-pin.highlighted { font-size: var(--text-sm); }
 
@@ -902,7 +860,6 @@ button:disabled { opacity: .55; cursor: wait; }
 }
 .emoji-cell:hover { border-color: var(--primary); transform: rotate(-2deg) scale(1.06); }
 
-.chip-name { white-space: nowrap; }
 
 /* Login: já tenho conta / primeira vez + conta lembrada */
 .auth-mode { display: flex; width: 100%; margin: var(--space-4) 0 var(--space-2); }
@@ -916,3 +873,95 @@ button:disabled { opacity: .55; cursor: wait; }
   margin-top: var(--space-4);
 }
 .remembered-account .primary { flex: none; min-height: 44px; padding: 10px 18px; }
+
+/* ============================================================
+   13. BEGE + AZUL / MAPA LIMPO ESTILO FIND MY / CHAT NA TELA
+   ============================================================ */
+
+/* Sobre o mapa, só o nome do app (sem nomes/chips de amigos) */
+.map-title {
+  position: absolute; top: var(--space-4); left: 50%;
+  transform: translateX(-50%);
+  z-index: 500; pointer-events: none;
+  font-size: 15px; font-weight: 800; letter-spacing: .22em;
+  color: var(--primary-strong);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 7px 16px 7px 19px; /* compensa o letter-spacing */
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(10px) saturate(1.3);
+  -webkit-backdrop-filter: blur(10px) saturate(1.3);
+  white-space: nowrap;
+}
+/* Tiles simplificados (CARTO Positron) harmonizados com o bege */
+.leaflet-tile-pane { filter: sepia(.16) saturate(.72) brightness(1.03) contrast(.97); }
+@media (prefers-color-scheme: dark) {
+  .leaflet-tile-pane { filter: sepia(.12) saturate(.65) brightness(.92) contrast(1.02); }
+}
+#map-wrap { border-color: var(--surface); }
+
+/* Posição antiga (app fechado): pin apagado, sem fingir que é ao vivo */
+.pin-avatar.stale { opacity: .52; filter: grayscale(.45); }
+.pin-avatar.stale::after { opacity: .52; }
+.fallback-pin .pin-avatar.stale { opacity: .52; }
+
+/* Lista de pessoas FORA do mapa, como sheet estilo Find My */
+.people-sheet {
+  position: relative; z-index: 2;
+  margin-top: calc(-1 * var(--space-5));
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-2) var(--space-4) var(--space-4);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+}
+.people-sheet .section-title { margin-top: var(--space-4); }
+.freshness-note { margin: var(--space-3) var(--space-1) 0; line-height: 1.5; }
+
+/* Chat cabendo na tela: altura fixa da viewport, mensagens roláveis,
+   compositor sempre visível acima da tab bar, sem rolar a página */
+#screen-chat.active {
+  display: flex; flex-direction: column;
+  height: calc(100dvh - 232px - env(safe-area-inset-top));
+  min-height: 360px;
+}
+.chat-head {
+  flex: none;
+  padding: var(--space-3) var(--space-4);
+  margin: var(--space-2) 0;
+  border-radius: var(--radius-lg);
+}
+.chat-head strong { font-size: var(--text-md); }
+#chat-members {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#chat-messages {
+  flex: 1; min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  gap: 6px;
+  padding: var(--space-2) var(--space-1) var(--space-3);
+}
+.msg { max-width: 78%; padding: 9px 14px; border-radius: 20px; }
+.msg.them { border-bottom-left-radius: 7px; }
+.msg.me { border-bottom-right-radius: 7px; }
+#sticker-drawer {
+  flex: none; max-height: 38%; overflow-y: auto;
+  margin: 0 0 var(--space-2);
+}
+.chat-bar {
+  position: static; flex: none;
+  margin-bottom: var(--space-1);
+}
+.chat-bar input[type="text"] { min-height: 44px; padding: 10px 16px; }
+.chat-bar .primary { min-height: 44px; padding: 10px 18px; }
+#btn-stickers { width: 44px; height: 44px; }
+@media (max-width: 420px) {
+  #screen-chat.active { height: calc(100dvh - 224px - env(safe-area-inset-top)); }
+  .msg { max-width: 84%; }
+}
