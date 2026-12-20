@@ -107,8 +107,8 @@ function renderRememberedAccount() {
     ? `Continuar como ${acc.name}${acc.code ? ` (${acc.code})` : ""}`
     : "Conta lembrada neste aparelho";
   $("#remembered-detail").textContent = hasSession
-    ? "Sua sessão neste aparelho está ativa."
-    : (acc.email ? `Sessão expirada — é só confirmar para voltar como ${acc.email}.` : "");
+    ? "Sessão ativa neste aparelho."
+    : (acc.email || "");
   $("#btn-continue-session").hidden = !hasSession;
   if (acc.email) {
     if (!$("#auth-email").value) $("#auth-email").value = acc.email;
@@ -550,32 +550,32 @@ async function renderNotificationsCard() {
   const btnOff = $("#btn-disable-notifications");
   if (!status || !btnOn || !btnOff) return;
   if (mode === "demo") {
-    status.textContent = "No modo demonstração as notificações são simuladas. No app real, ative aqui para receber pedidos de atualização dos amigos mútuos.";
+    status.textContent = "Simulado na demonstração.";
     btnOn.disabled = true; btnOff.hidden = true;
     return;
   }
   if (isNativeAndroid()) {
-    status.textContent = "No app Android, a localização fica sempre ligada em segundo plano enquanto você compartilha — não precisa de notificação de pedido. A notificação fixa do Android só avisa que o compartilhamento está ativo.";
+    status.textContent = "No Android, sua localização já fica sempre ligada.";
     btnOn.disabled = true; btnOff.hidden = true;
     return;
   }
   if (!pushSupported()) {
-    status.textContent = "Este navegador não suporta notificações. No iPhone, adicione o Posso Buscar à tela inicial (Compartilhar → “Adicionar à Tela de Início”), abra pelo ícone e volte aqui.";
+    status.textContent = "Adicione à tela inicial e abra pelo ícone.";
     btnOn.disabled = true; btnOff.hidden = true;
     return;
   }
   if (!isStandaloneApp() && /iPhone|iPad|iPod/.test(navigator.userAgent)) {
-    status.textContent = "Você está numa aba do Safari: assim a notificação não chega. Adicione à tela inicial, abra pelo ícone e ative aqui.";
+    status.textContent = "Abra pelo ícone da tela inicial para ativar.";
     btnOn.disabled = true; btnOff.hidden = true;
     return;
   }
   if (!CONFIG.vapidPublicKey) {
-    status.textContent = "Notificações ainda não configuradas neste app (falta a chave pública VAPID no config.js).";
+    status.textContent = "Notificações ainda não configuradas.";
     btnOn.disabled = true; btnOff.hidden = true;
     return;
   }
   if (Notification.permission === "denied") {
-    status.textContent = "Notificações bloqueadas para este app. Libere nos ajustes do aparelho (Ajustes → Notificações → Posso Buscar) e volte aqui.";
+    status.textContent = "Bloqueadas nos ajustes do aparelho.";
     btnOn.disabled = true; btnOff.hidden = true;
     return;
   }
@@ -585,12 +585,12 @@ async function renderNotificationsCard() {
     subscription = reg ? await reg.pushManager.getSubscription() : null;
   } catch { /* segue como não assinado */ }
   if (Notification.permission === "granted" && subscription) {
-    status.textContent = "Notificações ativadas neste aparelho ✅ Amigos mútuos podem pedir sua atualização.";
+    status.textContent = "Ativadas neste aparelho ✅";
     btnOn.hidden = true; btnOff.hidden = false;
   } else {
     status.textContent = Notification.permission === "granted"
-      ? "Permissão concedida, mas este aparelho ainda não está inscrito. Toque para concluir."
-      : "Desativadas neste aparelho. Toque para permitir — a gente só avisa quando um amigo mútuo pedir sua atualização.";
+      ? "Toque para concluir a ativação."
+      : "Desativadas neste aparelho.";
     btnOn.hidden = false; btnOn.disabled = false; btnOff.hidden = true;
   }
 }
@@ -954,7 +954,7 @@ function renderChatMembers() {
   if (mode === "demo") {
     const names = ["Você", ...state.people.map((p) => p.name)];
     el.textContent = names.join(", ") +
-      " · chat geral: todo mundo com perfil entra; localização, só entre mútuos";
+      "";
     return;
   }
   const ids = state.chatMemberIds.length
@@ -966,7 +966,7 @@ function renderChatMembers() {
   el.textContent = (count
     ? `${count} ${count === 1 ? "pessoa" : "pessoas"}: ${names.join(", ")}`
     : "Todo mundo que criar perfil entra aqui") +
-    " · chat geral, localização só entre mútuos";
+    "";
 }
 
 // ---------- Emojis dos contatos (aba Perfil) ----------
@@ -1985,7 +1985,7 @@ async function init() {
   if (mode === "demo") {
     $("#demo-banner").hidden = false;
     $("#add-friend-help").textContent =
-      "Adicione por nome ou código. A localização só aparece depois que a pessoa aceitar — aí vocês viram amigos mútuos. O chat geral já é de todo mundo com perfil. (Aceite simulado no modo demonstração.)";
+      "A localização aparece quando a pessoa aceitar.";
     syncSharingUI();
     renderPeople();
     renderMessages();

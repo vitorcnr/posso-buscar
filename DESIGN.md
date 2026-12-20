@@ -1,12 +1,14 @@
 # Design system do Posso Buscar 🎨
 
-> **Paleta oficial: bege + azul, mapa limpo estilo Buscar (Find My).**
-> Por pedido do Vitor (2026-12-20), o app saiu do cinza/azul iOS para
-> **tons de bege com azul** — bege neutro quente e elegante (não é a
-> paleta creme/menta/coral antiga, que ele não gostou), com o azul como
-> cor principal. Na mesma rodada, o mapa ficou limpo e simplificado:
-> sobre ele só aparece **POSSO BUSCAR** e o botão de minha localização;
-> os nomes das pessoas ficam na lista abaixo do mapa.
+> **Paleta oficial: bege principal, azul nas letras, mapa limpo estilo Buscar.**
+> Correção do Vitor a partir do print do login (2026-12-20): o fundo
+> azul-marinho do modo escuro com parágrafos pequenos em bege ficou
+> “muito poluído”. Agora **bege é a cor principal** (fundo e
+> superfícies claras) e **azul é a cor das letras** (títulos e texto
+> em azul-marinho legível). O tema bege claro é forçado
+> (`color-scheme: light`), mesmo com o sistema em modo escuro.
+> Regra nova: **pouco texto na tela** — uma linha por ideia;
+> explicação longa mora atrás de “Como funciona?” / “Saiba mais”.
 
 A implementação vive em [`styles.css`](styles.css), organizada em
 **tokens → base → componentes**. Para mudar o visual, mexa primeiro
@@ -16,15 +18,15 @@ nos tokens (`:root`); quase tudo deriva deles.
 
 ## Paleta
 
-### Modo claro (bege + azul)
+### Tema único (bege principal + azul nas letras)
 
 | Token | Hex | Uso |
 |---|---|---|
 | `--bg` | `#F3EAD9` | Fundo do app (bege clarinho) |
 | `--surface` | `#FFFAF0` | Cards, listas, tab bar (off-white bege) |
 | `--surface-2` | `#EEE1C8` | Inputs, trilhos, bolha recebida (bege mais escuro) |
-| `--text` | `#2E2A24` | Texto principal (marrom bem escuro) |
-| `--muted` | `#66573F` | Texto secundário (bege escuro) |
+| `--text` | `#173F67` | Letras: títulos e texto (azul-marinho, 9,1:1 sobre o bege) |
+| `--muted` | `#3D5A78` | Texto secundário (azul acinzentado, 6,0:1 sobre o bege) |
 | `--border` | `#D8C8A8` | Bordas e divisores (bege mais escuro) |
 | `--primary` | `#2563A8` | Azul principal: botões, bolha “eu”, aba ativa, pin “você” |
 | `--primary-strong` | `#174A82` | Azul quando é **texto** sobre bege claro |
@@ -34,12 +36,12 @@ nos tokens (`:root`); quase tudo deriva deles.
 | `--bubble-me` | `#2563A8` | Bolha enviada (texto branco) |
 | `--bubble-them` | `#EEE1C8` | Bolha recebida |
 
-### Modo escuro (`prefers-color-scheme: dark`)
+### Sem modo escuro azul-marinho
 
-Azul-marinho + bege: fundo `#141C26`, superfícies `#1E2A38` / `#2C3E52`,
-texto bege `#F3EAD9`, secundário `#C9B995`, borda `#3D4F63`, azul
-`#2F74B8` (texto azul usa `#8FC1EC`). Nenhum componente muda de forma —
-só os tokens trocam.
+Decisão consciente: o app força o tema bege claro (`color-scheme:
+light`, `theme-color` bege). É a identidade que o Vitor pediu —
+bege mandando, azul nas letras — e evita voltar ao visual poluído
+do print. Botões principais seguem azuis com texto branco/bege.
 
 ### Avatares
 
@@ -91,7 +93,7 @@ mobile não quebrar o layout.
 - **Fonte:** do sistema (`-apple-system`, “SF Pro Text”, Segoe UI,
   Roboto) — zero download, cara nativa.
 - **Títulos:** peso 800, `letter-spacing` levemente negativo.
-- **Corpo:** 15px; secundário 13px; miúdo (badge, pills) 12px.
+- **Corpo:** 16px; secundário 14px; miúdo (badge, pills) 12,5px. Nada de parágrafos pequenos empilhados.
 
 ## Forma: raios, sombras, espaço
 
@@ -119,29 +121,30 @@ mobile não quebrar o layout.
 | **Mapa** | Grande, tiles simplificados, só “POSSO BUSCAR” e botão de localização por cima. |
 | **Sheet de pessoas** | Abaixo do mapa: tocar num nome voa até o pin (distância + frescor). |
 | **Pin de amigo** | Avatar-balão com emoji/inicial e anel off-white; antigo = apagado. O seu é azul pulsante. |
-| **Login** | “Já tenho conta” (e-mail + senha opcional, ou link/código) e “Primeira vez aqui” (link mágico). |
+| **Login** | Ícone + “Posso Buscar” + uma linha. Segmentado, campos grandes, botão grande e “Como funciona?” recolhido com as explicações. |
 | **Switch de compartilhamento** | Verde quando ligado, no Perfil, junto da criação de senha. |
 | **Balões de chat** | Recebido: bege `#EEE1C8`. Enviado: azul `#2563A8`. |
 | **Tab bar** | Flutuante, blur; aba ativa em azul sobre bege. Badge vermelho. |
-| **Ícone do app** | Squircle azul, pin off-white com coração azul (`icons/icon.svg`). |
+| **Ícone do app** | Squircle bege, pin azul com coração bege (`icons/icon.svg`). |
 
 ## Regras de uso
 
 1. **A regra mútua aparece sempre.** Badge na topbar; pendente nunca
    aparece no mapa (no chat geral todo mundo com perfil aparece).
-2. **Bege é o fundo, azul manda.** Verde só para online/switch;
+2. **Bege é a cor principal, azul é a cor das letras.** Verde só para online/switch;
    vermelho só para perigo/badge. Nada de cor decorativa competindo.
 3. **Texto azul usa `--primary-strong`**, não o azul puro, para
    manter contraste.
 4. **Nome de amigo não vai sobre o mapa.** Nomes moram na sheet/listas
    e no popup do pin.
-5. **Emoji só onde é conteúdo** (figurinhas, mensagens). Ícones de
+5. **Pouco texto:** uma linha por ideia; explicação longa atrás de “Como funciona?”/“Saiba mais”, nunca em parágrafos pequenos na tela principal.
+6. **Emoji só onde é conteúdo** (figurinhas, mensagens). Ícones de
    interface são SVG em `currentColor`.
 
 ## Acessibilidade
 
-- Contraste AA conferido nos dois temas (texto 11,9:1 no claro e
-  14,4:1 no escuro; secundário ≥ 5,8:1; branco sobre o azul ≥ 4,8:1).
+- Contraste AA no tema bege: letras azuis 9,1:1 sobre o fundo e
+  10,4:1 sobre cards; secundário 6,0:1; branco sobre o botão azul 6,1:1.
 - Foco visível com anel azul em tudo que é interativo.
 - Alvos de toque ≥ 44px; `prefers-reduced-motion` respeitado.
 - Status nunca depende só de cor (texto de frescor acompanha

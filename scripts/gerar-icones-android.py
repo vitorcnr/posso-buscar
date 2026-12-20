@@ -51,7 +51,7 @@ for densidade, (launcher, foreground) in DENSIDADES.items():
     redondo.putalpha(mascara_circular(launcher))
     redondo.save(pasta / "ic_launcher_round.png")
 
-    # Adaptive icon: fundo é a cor ic_launcher_background (#2563a8);
+    # Adaptive icon: fundo é a cor ic_launcher_background (#f3ead9, bege principal);
     # o foreground entra reduzido (~72%) para o pin caber na zona segura.
     camada = Image.new("RGBA", (foreground, foreground), (0, 0, 0, 0))
     interno = int(foreground * 0.72)

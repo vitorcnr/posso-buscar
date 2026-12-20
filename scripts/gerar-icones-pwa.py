@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gera icons/icon-180.png, icon-192.png e icon-512.png com Pillow,
-reproduzindo o desenho de icons/icon.svg (gradiente azul, pin branco,
-coração azul, círculos translúcidos e brilhos).
+reproduzindo o desenho de icons/icon.svg (gradiente bege, pin azul,
+coração bege, círculos translúcidos e brilhos).
 
 Uso: python3 scripts/gerar-icones-pwa.py   (precisa de Pillow)
 
@@ -47,27 +47,27 @@ def p(*pontos: float) -> list[float]:
 
 
 def desenhar() -> Image.Image:
-    img = gradiente_diagonal("#4a90c9", "#2563a8")
+    img = gradiente_diagonal("#fffaf0", "#f3ead9")
     camada = Image.new("RGBA", (LADO, LADO), (0, 0, 0, 0))
     d = ImageDraw.Draw(camada)
 
     # Círculos decorativos translúcidos (cx, cy, r, opacidade do SVG).
-    for cx, cy, r, opacidade in ((96, 104, 34, 0.25), (428, 150, 20, 0.35), (408, 404, 28, 0.2)):
+    for cx, cy, r, opacidade in ((96, 104, 34, 0.14), (428, 150, 20, 0.18), (408, 404, 28, 0.12)):
         alfa = round(255 * opacidade)
-        d.ellipse(p(cx - r, cy - r, cx + r, cy + r), fill=(255, 255, 255, alfa))
+        d.ellipse(p(cx - r, cy - r, cx + r, cy + r), fill=(37, 99, 168, alfa))
 
-    branco = (255, 255, 255, 255)
-    # Pin-balão branco: círculo (centro 256,210, raio 138) + ponta até (256,442).
-    d.ellipse(p(256 - 138, 210 - 138, 256 + 138, 210 + 138), fill=branco)
-    d.polygon([tuple(p(150, 300)), tuple(p(362, 300)), tuple(p(256, 442))], fill=branco)
+    pin = (*cor("#2563a8"), 255)
+    # Pin-balão azul sobre bege: círculo (centro 256,210, raio 138) + ponta até (256,442).
+    d.ellipse(p(256 - 138, 210 - 138, 256 + 138, 210 + 138), fill=pin)
+    d.polygon([tuple(p(150, 300)), tuple(p(362, 300)), tuple(p(256, 442))], fill=pin)
 
-    # Coração azul no centro do pin: dois lóbulos + ponta inferior (256,292).
-    azul = (*cor("#2563a8"), 255)
+    # Coração bege no centro do pin: dois lóbulos + ponta inferior (256,292).
+    azul = (*cor("#fffaf0"), 255)
     d.ellipse(p(182, 150, 256, 224), fill=azul)
     d.ellipse(p(256, 150, 330, 224), fill=azul)
     d.polygon([tuple(p(188, 205)), tuple(p(324, 205)), tuple(p(256, 292))], fill=azul)
 
-    # Brilhos de 4 pontas (paths do SVG), branco a 90%.
+    # Brilhos de 4 pontas (paths do SVG), azuis translúcidos.
     for cx, cy, raio, cintura in ((125, 325, 25, 7), (397, 286, 18, 5)):
         estrela = [
             (cx, cy - raio), (cx + cintura, cy - cintura),
@@ -75,7 +75,7 @@ def desenhar() -> Image.Image:
             (cx, cy + raio), (cx - cintura, cy + cintura),
             (cx - raio, cy), (cx - cintura, cy - cintura),
         ]
-        d.polygon([tuple(p(x, y)) for x, y in estrela], fill=(255, 255, 255, 230))
+        d.polygon([tuple(p(x, y)) for x, y in estrela], fill=(37, 99, 168, 140))
 
     img.alpha_composite(camada)
     return img
