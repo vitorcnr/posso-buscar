@@ -1006,3 +1006,80 @@ html, body { overflow-x: clip; }
   .avatar { width: 46px; height: 46px; }
   .person-main { gap: var(--space-2); flex-basis: 150px; }
 }
+
+/* ============================================================
+   16. AVATARES: FOTO DE PERFIL + GRADE DE EMOJIS MAIOR
+   ============================================================ */
+/* Foto circular ocupando o avatar/pin inteiro, com o mesmo anel. */
+.avatar.has-photo, .pin-avatar.has-photo { overflow: visible; padding: 0; }
+.avatar-img {
+  width: 100%; height: 100%; display: block;
+  object-fit: cover; border-radius: 50%;
+}
+.pin-avatar .avatar-img { border-radius: 50%; }
+.avatar-btn.has-photo { font-size: 0; }
+
+/* Botões de foto/emoji no card do Perfil */
+.profile-avatar-actions {
+  display: flex; flex-wrap: wrap; gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.profile-avatar-actions .ghost { min-height: 40px; padding: 8px 14px; }
+
+/* Modal de avatar: foto no topo, grade rolável em seções */
+.avatar-modal-card { text-align: left; }
+.avatar-modal-card h2, .avatar-modal-card > p { text-align: center; }
+.avatar-photo-box {
+  display: grid; justify-items: center; gap: var(--space-3);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  margin-top: var(--space-4);
+}
+.avatar-photo-box[hidden] { display: none; }
+.avatar-preview { width: 84px; height: 84px; font-size: 44px; }
+.avatar-preview.has-emoji { font-size: 46px; }
+.avatar-photo-actions, .avatar-photo-confirm {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2);
+}
+.avatar-photo-confirm[hidden] { display: none; }
+.avatar-photo-actions .primary, .avatar-photo-confirm .primary { min-height: 46px; padding: 10px 20px; }
+.avatar-privacy { margin: 0; text-align: center; }
+.emoji-sections {
+  max-height: 42dvh; overflow-y: auto;
+  margin-top: var(--space-4);
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+.emoji-section + .emoji-section { margin-top: var(--space-4); }
+.emoji-section h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm); font-weight: 800;
+  color: var(--primary-strong); letter-spacing: .02em;
+}
+.emoji-sections .emoji-grid { margin-top: 0; }
+.emoji-cell.selected {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+/* Chat: avatar pequeno ao lado de cada mensagem */
+.msg-row {
+  display: flex; align-items: flex-end; gap: var(--space-2);
+  max-width: 100%;
+}
+.msg-row.me { flex-direction: row-reverse; align-self: flex-end; }
+.msg-row.them { align-self: flex-start; }
+.msg-row .msg { max-width: min(78vw, 520px); }
+.chat-avatar {
+  width: 32px; height: 32px; flex: none;
+  font-size: 12px; border-width: 2.5px;
+  margin-bottom: 2px;
+}
+.chat-avatar.has-emoji { font-size: 18px; }
+@media (max-width: 420px) {
+  .msg-row .msg { max-width: 76vw; }
+  .emoji-sections { max-height: 38dvh; }
+}
