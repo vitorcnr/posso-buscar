@@ -88,10 +88,11 @@ Para testar no celular na mesma rede Wi-Fi, rode o servidor e acesse `http://IP-
 
 Ele abre em tela cheia, com ícone próprio, como um app comum.
 
-## Limitações do PWA (importante)
+## Localização com o app fechado (100% grátis)
 
-- **Localização em segundo plano:** no iOS, um PWA só acessa a localização **com o app aberto** (e, em geral, em primeiro plano). Não dá para acompanhar amigos “o tempo todo” com o app fechado como o Buscar nativo faz. No Android a situação é um pouco melhor, mas também há restrições. Para localização contínua de verdade, a versão final provavelmente precisa ser um app nativo (ou híbrido, ex.: Capacitor/React Native) com permissão de localização em segundo plano.
-- **Notificações:** push em PWA no iOS existe a partir do iOS 16.4 para apps instalados na tela inicial, mas exige servidor de push e tem limitações.
+- **Android:** o APK do Posso Buscar (Capacitor, instalação direta sem loja) mantém a **localização sempre ligada** em segundo plano, com notificação fixa enquanto compartilha. Como baixar, instalar e conceder as permissões: [`ANDROID.md`](ANDROID.md).
+- **iPhone:** sem conta paga da Apple não há app nativo distribuível, então o PWA usa **“Pedir atualização”** por notificação (Web Push): um amigo mútuo pede, a pessoa toca na notificação, o app abre e a posição atualiza na hora. Só funciona com o app **adicionado à tela inicial e aberto pelo ícone**, com notificações permitidas em **Perfil → Notificações**. Configuração do servidor: passo 6 do [`SETUP.md`](SETUP.md).
+- **Limite honesto:** fechar o app à força (arrastar para cima) para o rastreamento até reabrir, nos dois sistemas. Com o compartilhamento pausado/desligado, nada é enviado e a posição é apagada do servidor.
 - **Figurinhas do WhatsApp/Telegram:** não há importação automática dos seus pacotes — o WhatsApp não oferece isso. O caminho é exportar/salvar os arquivos das figurinhas (`.webp`) e enviá-los pelo botão de upload; no Telegram, dá para baixar os arquivos do pacote e fazer o mesmo.
 - **Dados locais:** mensagens, figurinhas e amigos adicionados ficam só neste navegador (`localStorage`, ~5 MB). Limpar os dados do site apaga tudo.
 
@@ -133,11 +134,15 @@ posso-buscar/
 ├── supabase/schema.sql   # tabelas, RLS, RPCs de convite, Realtime
 ├── supabase/migration-002.sql  # emojis + mescla de círculos duplicados
 ├── supabase/migration-003.sql  # chat geral único para todo mundo com perfil
+├── supabase/migration-004.sql  # notificações Web Push (pedir atualização)
+├── supabase/functions/pedir-atualizacao/  # Edge Function do pedido (VAPID via segredos)
+├── android/              # app Android (Capacitor) — APK grátis, ver ANDROID.md
+├── ANDROID.md            # baixar/instalar o APK e permissões
 ├── SETUP.md              # passo a passo para ligar o backend
 ├── DESIGN.md             # design system documentado
 ├── manifest.webmanifest  # instalação como PWA
-├── sw.js                 # service worker (cache offline do app)
-├── icons/                # icon.svg (+ PNGs antigos)
+├── sw.js                 # service worker (cache offline + Web Push)
+├── icons/                # icon.svg + PNGs 180/192/512 (PNGs gerados no CI — ver ANDROID.md)
 └── README.md
 ```
 

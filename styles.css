@@ -965,3 +965,12 @@ button:disabled { opacity: .55; cursor: wait; }
   #screen-chat.active { height: calc(100dvh - 224px - env(safe-area-inset-top)); }
   .msg { max-width: 84%; }
 }
+
+/* Notificações + "pedir atualização" */
+#notifications-card .row { margin-top: var(--space-3, 12px); }
+.list .ghost[data-pedir], .list .ghost[disabled] {
+  min-height: 40px; padding: 8px 12px; font-size: var(--text-xs, 12px);
+  white-space: nowrap; flex: none;
+}
+button.ghost[disabled], button.primary[disabled] { opacity: .55; cursor: default; }
+#btn-pedir-atualizacao-card { white-space: nowrap; }

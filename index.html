@@ -14,7 +14,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Posso Buscar">
-  <link rel="apple-touch-icon" href="icons/icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
   <!-- Leaflet (mapa) via CDN; se estiver offline, o app usa um mapa de reserva desenhado em CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
         crossorigin="" onerror="this.remove()">
@@ -105,6 +105,7 @@
               <strong id="map-person-name"></strong>
               <span class="muted small" id="map-person-detail"></span>
             </div>
+            <button class="ghost" type="button" id="btn-pedir-atualizacao-card" hidden>Pedir atualização</button>
             <button class="ghost" type="button" id="btn-close-person-card" aria-label="Fechar detalhes">✕</button>
           </div>
           <button id="btn-my-location" class="fab following" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><circle cx="12" cy="12" r="7"/></svg><span id="btn-my-location-label">Seguindo você</span></button>
@@ -199,6 +200,16 @@
           </div>
         </div>
 
+        <div class="card" id="notifications-card">
+          <h2>Notificações</h2>
+          <p class="muted small">Com as notificações ligadas, um amigo mútuo pode tocar em “Pedir atualização” e você recebe um aviso para abrir o app e atualizar sua localização na hora — útil com o app fechado, quando fica só a última posição conhecida. No iPhone, isso só funciona com o Posso Buscar adicionado à tela inicial e aberto pelo ícone.</p>
+          <div class="row gap wrap">
+            <button class="primary" type="button" id="btn-enable-notifications">Ativar notificações</button>
+            <button class="ghost" type="button" id="btn-disable-notifications" hidden>Desativar neste aparelho</button>
+          </div>
+          <p class="muted small" id="notifications-status" aria-live="polite"></p>
+        </div>
+
         <h2 class="section-title">Emojis dos contatos <span class="muted small">(só você vê a sua escolha)</span></h2>
         <ul id="emoji-contacts" class="list"></ul>
 
@@ -229,7 +240,7 @@
             <li><strong>iPhone (Safari):</strong> toque em Compartilhar → “Adicionar à Tela de Início”.</li>
             <li><strong>Android (Chrome):</strong> menu ⋮ → “Instalar app” / “Adicionar à tela inicial”.</li>
           </ol>
-          <p class="muted small">Com o app fechado, a localização não atualiza em segundo plano: seus amigos veem sua última posição conhecida e há quanto tempo ela foi registrada. Ao abrir o app, ela atualiza na hora.</p>
+          <p class="muted small">Com o app fechado, a localização não atualiza em segundo plano no navegador: seus amigos veem sua última posição conhecida e podem tocar em “Pedir atualização” para você receber uma notificação e atualizar ao abrir. No Android, o APK do Posso Buscar mantém a localização sempre ligada — veja o ANDROID.md no repositório.</p>
         </div>
       </section>
     </main>

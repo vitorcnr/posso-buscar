@@ -18,4 +18,8 @@
 window.POSSO_BUSCAR_CONFIG = {
   supabaseUrl: "https://gtjsxxyzkmfzvmoraoxf.supabase.co",
   supabaseAnonKey: "sb_publishable_HgUmcfDpjOK70SiU6MzlMA_vrGdeoL5",
+  // Chave PÚBLICA VAPID (Web Push do "pedir atualização"). É pública por
+  // design, igual à anon key. A chave PRIVADA correspondente fica só como
+  // segredo da Edge Function no Supabase (VAPID_PRIVATE_KEY) — nunca aqui.
+  vapidPublicKey: "BMJB_wybwOA3DfCzBcnk0O_Vkv5rLrUxJ0j5wCP4Dg1FYCH5h4HJqzr500_fECWZkGY4T0BXTDprm9haI2ocwEk",
 };

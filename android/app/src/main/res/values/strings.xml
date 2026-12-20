@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Posso Buscar</string>
+    <string name="title_activity_main">Posso Buscar</string>
+    <string name="package_name">io.github.vitorcnr.possobuscar</string>
+    <string name="custom_url_scheme">io.github.vitorcnr.possobuscar</string>
+    <!-- Plugin @capacitor-community/background-geolocation: canal e ícone
+         da notificação fixa enquanto a localização é compartilhada. -->
+    <string name="capacitor_background_geolocation_notification_channel_name">Compartilhando localização</string>
+    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_tracking</string>
+    <string name="capacitor_background_geolocation_notification_color">#2563a8</string>
+</resources>

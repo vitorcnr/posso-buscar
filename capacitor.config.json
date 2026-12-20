@@ -1,0 +1,1 @@
+{"android":{"allowMixedContent":false,"useLegacyBridge":true},"appId":"io.github.vitorcnr.possobuscar","appName":"Posso Buscar","plugins":{"CapacitorHttp":{"enabled":true}},"webDir":"www"}
