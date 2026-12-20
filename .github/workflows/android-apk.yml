@@ -1,0 +1,142 @@
+name: Android APK
+
+# Gera o APK do Posso Buscar de graça no GitHub Actions (repo público).
+# Publica como artifact do run e como asset da release "android-latest".
+# Ver ANDROID.md para assinatura (secrets) e instalação.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "app.js"
+      - "styles.css"
+      - "config.js"
+      - "sw.js"
+      - "manifest.webmanifest"
+      - "icons/**"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.json"
+      - "scripts/**"
+      - "android/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write # criar/atualizar a release android-latest
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 1.0.${{ github.run_number }}
+      # Só indica se o secret existe; o valor nunca é impresso.
+      TEM_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # exigido pelo @capacitor/cli 9
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21 # Capacitor 9 / AGP 9
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Instalar plataforma Android 37 (compileSdk do Capacitor 9)
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-37" "platform-tools"
+
+      - name: Instalar dependências e sincronizar o Capacitor
+        run: |
+          npm ci
+          npm run preparar-web
+          npx cap sync android
+
+      # Binários não são commitados: ícones/splash Android e o jar do
+      # Gradle wrapper são gerados aqui, de graça, antes do build.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Gerar ícones PWA e Android/splash (Pillow)
+        run: |
+          pip install --quiet Pillow
+          python3 scripts/gerar-icones-pwa.py
+          python3 scripts/gerar-icones-android.py
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.8.2" # mesma versão do gradle-wrapper.properties
+
+      - name: Gerar o Gradle wrapper (o jar não é commitado)
+        working-directory: android
+        run: gradle wrapper --gradle-version 9.8.2 --distribution-type all
+
+      - name: Preparar keystore de release (se os secrets existirem)
+        if: env.TEM_KEYSTORE == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+
+      - name: Compilar APK debug (sempre)
+        working-directory: android
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Compilar APK release assinado (só com secrets)
+        if: env.TEM_KEYSTORE == 'true'
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Renomear APKs
+        run: |
+          mkdir -p dist-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk/posso-buscar-debug.apk
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk dist-apk/posso-buscar.apk
+          fi
+          ls -lh dist-apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: posso-buscar-apk
+          path: dist-apk/*.apk
+          if-no-files-found: error
+
+      - name: Publicar na release android-latest
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTAS="APK Android do Posso Buscar (build ${{ github.run_number }}, commit ${{ github.sha }})."
+          if [ -f dist-apk/posso-buscar.apk ]; then
+            NOTAS="$NOTAS Baixe posso-buscar.apk (release assinado)."
+          else
+            NOTAS="$NOTAS Baixe posso-buscar-debug.apk (debug: para atualizar depois pode ser preciso desinstalar antes — ver ANDROID.md)."
+          fi
+          if gh release view android-latest > /dev/null 2>&1; then
+            gh release upload android-latest dist-apk/*.apk --clobber
+            gh release edit android-latest --notes "$NOTAS"
+          else
+            gh release create android-latest dist-apk/*.apk \
+              --title "Posso Buscar — Android (mais recente)" \
+              --notes "$NOTAS" \
+              --target "${{ github.sha }}"
+          fi
