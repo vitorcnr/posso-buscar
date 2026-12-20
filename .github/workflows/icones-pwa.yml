@@ -1,0 +1,50 @@
+name: Ícones PWA
+
+# Gera icons/icon-180.png, icon-192.png e icon-512.png de graça no CI
+# (binários não entram no commit manual) e commita de volta na main se
+# mudarem. Sem loop: o gatilho só olha o SVG/script/workflow, e o commit
+# automático só toca os PNGs — que não estão nos paths do gatilho.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "icons/icon.svg"
+      - "scripts/gerar-icones-pwa.py"
+      - ".github/workflows/icones-pwa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write # commitar os PNGs gerados de volta na main
+
+concurrency:
+  group: icones-pwa
+  cancel-in-progress: false
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar Pillow e gerar os ícones
+        run: |
+          pip install --quiet Pillow
+          python3 scripts/gerar-icones-pwa.py
+
+      - name: Commitar os PNGs se mudaram
+        run: |
+          git add icons/icon-180.png icons/icon-192.png icons/icon-512.png
+          if git diff --cached --quiet; then
+            echo "Ícones já estavam atualizados; nada para commitar."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Sem [skip ci]: o GitHub Pages precisa publicar os PNGs novos.
+          git commit -m "Gerar ícones PWA (180/192/512) a partir do icon.svg"
+          git push
