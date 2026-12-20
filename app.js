@@ -148,11 +148,11 @@ function friendlyError(err, fallback) {
 const CENTER = { lat: -3.7319, lng: -38.5267 }; // Fortaleza (ponto de partida do mapa/demo)
 const now = Date.now();
 const basePeople = [
-  { id: "maria", name: "Maria Clara", code: "maria#1234", status: "mutual",
+  { id: "maria", name: "Maria Clara", code: "maria#1234", status: "mutual", sharing: true,
     lat: CENTER.lat + 0.008, lng: CENTER.lng + 0.006, lastSeen: now - 20_000 },
-  { id: "joao", name: "João Pedro", code: "joao#7788", status: "mutual",
+  { id: "joao", name: "João Pedro", code: "joao#7788", status: "mutual", sharing: true,
     lat: CENTER.lat - 0.012, lng: CENTER.lng + 0.014, lastSeen: now - 90_000 },
-  { id: "ana", name: "Ana Beatriz", code: "ana#2049", status: "mutual",
+  { id: "ana", name: "Ana Beatriz", code: "ana#2049", status: "mutual", sharing: true,
     lat: CENTER.lat + 0.02, lng: CENTER.lng - 0.01, lastSeen: now - 5 * 60_000 },
   { id: "lucas", name: "Lucas", code: "lucas#5510", status: "pending_out",
     lat: null, lng: null, lastSeen: null },
@@ -195,7 +195,7 @@ if (mode === "demo") {
   state.contactEmojis = new Map(Object.entries(demoEmojis.contacts || {}));
   if (state.me.lat == null) { state.me.lat = CENTER.lat; state.me.lng = CENTER.lng; }
   state.people = basePeople.concat(savedAdded.map((p) => ({
-    ...p, status: "mutual",
+    ...p, status: "mutual", sharing: true,
     lat: CENTER.lat + (Math.random() - 0.5) * 0.03,
     lng: CENTER.lng + (Math.random() - 0.5) * 0.03,
     lastSeen: Date.now() - 60_000,
@@ -454,6 +454,19 @@ function renderMapPersonCard() {
     : (person.status === "mutual"
         ? "Não está compartilhando a localização agora"
         : "Ainda não é seu amigo mútuo");
+  const pedirBtn = $("#btn-pedir-atualizacao-card");
+  if (pedirBtn) {
+    const show = person.status === "mutual" && person.sharing;
+    pedirBtn.hidden = !show;
+    if (show) {
+      const fresh = person.lastSeen && Date.now() - person.lastSeen < FRESH_ENOUGH_MS;
+      const lastAsk = Number(loadJSON(`pb_pedir_${person.id}`, 0)) || 0;
+      const cooling = Date.now() - lastAsk < PEDIR_COOLDOWN_MS;
+      pedirBtn.disabled = Boolean(fresh || cooling);
+      pedirBtn.textContent = fresh ? "Atualizado agora"
+        : cooling ? "Pedido enviado" : "Pedir atualização";
+    }
+  }
 }
 $("#btn-close-person-card").addEventListener("click", () => {
   state.selectedPersonId = null;
@@ -497,6 +510,377 @@ function renderSharingStatus() {
   else el.textContent = "Amigos mútuos veem sua localização precisa.";
 }
 
+// ---------- Notificações (Web Push) e "pedir atualização" ----------
+// No iPhone, Web Push só funciona com o PWA adicionado à tela inicial,
+// aberto pelo ícone e com permissão concedida por toque do usuário.
+// Nunca pedimos permissão sem toque. Quem recebe a notificação toca
+// nela, o app abre e a localização atualiza na hora (se compartilhando).
+const isStandaloneApp = () =>
+  window.matchMedia?.("(display-mode: standalone)").matches ||
+  window.navigator.standalone === true;
+const isNativeApp = () => Boolean(window.Capacitor?.isNativePlatform?.());
+const isNativeAndroid = () =>
+  isNativeApp() && window.Capacitor?.getPlatform?.() === "android";
+const pushSupported = () =>
+  "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+let swRegistrationPromise = null;
+function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return Promise.resolve(null);
+  if (!(location.protocol === "https:" ||
+        ["localhost", "127.0.0.1"].includes(location.hostname) || isNativeApp())) {
+    return Promise.resolve(null);
+  }
+  if (!swRegistrationPromise) {
+    swRegistrationPromise = navigator.serviceWorker.register("sw.js")
+      .catch((err) => { console.error("Service worker não registrou:", err); return null; });
+  }
+  return swRegistrationPromise;
+}
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+
+async function renderNotificationsCard() {
+  const status = $("#notifications-status");
+  const btnOn = $("#btn-enable-notifications");
+  const btnOff = $("#btn-disable-notifications");
+  if (!status || !btnOn || !btnOff) return;
+  if (mode === "demo") {
+    status.textContent = "No modo demonstração as notificações são simuladas. No app real, ative aqui para receber pedidos de atualização dos amigos mútuos.";
+    btnOn.disabled = true; btnOff.hidden = true;
+    return;
+  }
+  if (isNativeAndroid()) {
+    status.textContent = "No app Android, a localização fica sempre ligada em segundo plano enquanto você compartilha — não precisa de notificação de pedido. A notificação fixa do Android só avisa que o compartilhamento está ativo.";
+    btnOn.disabled = true; btnOff.hidden = true;
+    return;
+  }
+  if (!pushSupported()) {
+    status.textContent = "Este navegador não suporta notificações. No iPhone, adicione o Posso Buscar à tela inicial (Compartilhar → “Adicionar à Tela de Início”), abra pelo ícone e volte aqui.";
+    btnOn.disabled = true; btnOff.hidden = true;
+    return;
+  }
+  if (!isStandaloneApp() && /iPhone|iPad|iPod/.test(navigator.userAgent)) {
+    status.textContent = "Você está numa aba do Safari: assim a notificação não chega. Adicione à tela inicial, abra pelo ícone e ative aqui.";
+    btnOn.disabled = true; btnOff.hidden = true;
+    return;
+  }
+  if (!CONFIG.vapidPublicKey) {
+    status.textContent = "Notificações ainda não configuradas neste app (falta a chave pública VAPID no config.js).";
+    btnOn.disabled = true; btnOff.hidden = true;
+    return;
+  }
+  if (Notification.permission === "denied") {
+    status.textContent = "Notificações bloqueadas para este app. Libere nos ajustes do aparelho (Ajustes → Notificações → Posso Buscar) e volte aqui.";
+    btnOn.disabled = true; btnOff.hidden = true;
+    return;
+  }
+  let subscription = null;
+  try {
+    const reg = await registerServiceWorker();
+    subscription = reg ? await reg.pushManager.getSubscription() : null;
+  } catch { /* segue como não assinado */ }
+  if (Notification.permission === "granted" && subscription) {
+    status.textContent = "Notificações ativadas neste aparelho ✅ Amigos mútuos podem pedir sua atualização.";
+    btnOn.hidden = true; btnOff.hidden = false;
+  } else {
+    status.textContent = Notification.permission === "granted"
+      ? "Permissão concedida, mas este aparelho ainda não está inscrito. Toque para concluir."
+      : "Desativadas neste aparelho. Toque para permitir — a gente só avisa quando um amigo mútuo pedir sua atualização.";
+    btnOn.hidden = false; btnOn.disabled = false; btnOff.hidden = true;
+  }
+}
+
+async function savePushSubscription(subscription) {
+  if (mode !== "real" || !sb || !state.user || !subscription) return;
+  const json = subscription.toJSON();
+  const { error } = await sb.from("push_subscriptions").upsert({
+    user_id: state.user.id,
+    endpoint: json.endpoint,
+    p256dh: json.keys?.p256dh,
+    auth: json.keys?.auth,
+    user_agent: navigator.userAgent.slice(0, 300),
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "endpoint" });
+  if (error) throw error;
+}
+// Ao abrir já logado: se a permissão já foi concedida antes, garante a
+// assinatura salva no servidor (endpoint pode ter rotacionado). Sem
+// pedir permissão nova — isso só acontece no botão do Perfil.
+async function syncPushSubscription() {
+  if (mode !== "real" || !pushSupported() || isNativeAndroid()) return;
+  if (Notification.permission !== "granted") { renderNotificationsCard(); return; }
+  try {
+    const reg = await registerServiceWorker();
+    const subscription = reg ? await reg.pushManager.getSubscription() : null;
+    if (subscription) await savePushSubscription(subscription);
+  } catch (err) { console.error("Não consegui sincronizar a assinatura push:", err); }
+  renderNotificationsCard();
+}
+$("#btn-enable-notifications")?.addEventListener("click", async () => {
+  const btn = $("#btn-enable-notifications");
+  btn.disabled = true;
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      toast("Sem permissão de notificação, o pedido de atualização não chega neste aparelho.", true);
+      await renderNotificationsCard();
+      return;
+    }
+    const reg = await registerServiceWorker();
+    if (!reg) throw new Error("service worker indisponível");
+    let subscription = await reg.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(CONFIG.vapidPublicKey),
+      });
+    }
+    await savePushSubscription(subscription);
+    toast("Notificações ativadas 🔔");
+  } catch (err) {
+    toast(friendlyError(err, "Não consegui ativar as notificações. Se o banco ainda não foi atualizado (migration-004), avisa o Vitor."), true);
+  } finally {
+    btn.disabled = false;
+    renderNotificationsCard();
+  }
+});
+$("#btn-disable-notifications")?.addEventListener("click", async () => {
+  try {
+    const reg = await registerServiceWorker();
+    const subscription = reg ? await reg.pushManager.getSubscription() : null;
+    if (subscription) {
+      if (mode === "real" && sb) {
+        await sb.from("push_subscriptions").delete().eq("endpoint", subscription.endpoint);
+      }
+      await subscription.unsubscribe();
+    }
+    toast("Notificações desativadas neste aparelho.");
+  } catch (err) {
+    toast(friendlyError(err, "Não consegui desativar agora. Tenta de novo?"), true);
+  }
+  renderNotificationsCard();
+});
+
+// "Pedir atualização": só para amigo mútuo com compartilhamento ligado.
+// Trava anti-spam no cliente (1 pedido por pessoa a cada 2 min); o
+// servidor (Edge Function) confere mútuo/compartilhamento de novo e
+// também limita a frequência.
+const PEDIR_COOLDOWN_MS = 2 * 60_000;
+const FRESH_ENOUGH_MS = 2 * 60_000;
+function pedirButtonHtml(p) {
+  if (p.status !== "mutual" || !p.sharing) return "";
+  const fresh = p.lastSeen && Date.now() - p.lastSeen < FRESH_ENOUGH_MS;
+  const lastAsk = Number(loadJSON(`pb_pedir_${p.id}`, 0)) || 0;
+  const cooling = Date.now() - lastAsk < PEDIR_COOLDOWN_MS;
+  if (fresh) {
+    return `<button class="ghost" type="button" disabled title="A posição já está atualizada">Atualizado agora</button>`;
+  }
+  return `<button class="ghost" type="button" data-pedir="${p.id}" ${cooling ? "disabled" : ""}>${cooling ? "Pedido enviado" : "Pedir atualização"}</button>`;
+}
+async function pedirAtualizacao(person) {
+  if (!person) return;
+  if (mode === "demo") {
+    saveJSON(`pb_pedir_${person.id}`, Date.now());
+    toast(`Pedido enviado para ${person.name} (simulação) 🔔`);
+    renderPeople();
+    return;
+  }
+  saveJSON(`pb_pedir_${person.id}`, Date.now());
+  renderPeople(); renderMapPersonCard();
+  try {
+    const { data, error } = await sb.functions.invoke("pedir-atualizacao", {
+      body: { target_id: person.id },
+    });
+    if (error) {
+      let reason = null;
+      try { reason = (await error.context?.json())?.reason; } catch { /* sem corpo */ }
+      if (reason === "rate_limited") {
+        toast(`Calma 😅 Você já pediu a atualização de ${person.name} há pouco. Espera um pouquinho.`, true);
+      } else if (reason === "not_mutual") {
+        toast(`${person.name} não é seu amigo mútuo — sem pedido de localização.`, true);
+      } else if (reason === "not_sharing") {
+        toast(`${person.name} não está compartilhando a localização agora.`, true);
+      } else {
+        throw error;
+      }
+      return;
+    }
+    if (data?.sent > 0) {
+      toast(`Pedido enviado para ${person.name} 🔔 Quando ela tocar na notificação, a posição atualiza aqui.`);
+    } else if (data?.reason === "no_subscription") {
+      toast(`${person.name} ainda não ativou as notificações no app (Perfil → Notificações, com o app na tela inicial).`, true);
+    } else {
+      toast("Pedido registrado, mas nenhuma notificação foi entregue agora.", true);
+    }
+  } catch (err) {
+    toast(friendlyError(err, "Não consegui enviar o pedido. A função de notificações pode ainda não estar publicada — avisa o Vitor."), true);
+  } finally {
+    renderPeople(); renderMapPersonCard();
+  }
+}
+$("#btn-pedir-atualizacao-card")?.addEventListener("click", () => {
+  pedirAtualizacao(personById(state.selectedPersonId));
+});
+
+// Chegou pelo toque na notificação (?atualizar=1 ou mensagem do SW):
+// atualiza minha posição na hora, se eu estiver compartilhando.
+function handleUpdateRequestArrival() {
+  if (!iAmSharing()) {
+    toast("Um amigo pediu sua atualização, mas seu compartilhamento está desligado/pausado. Ligue no Perfil se quiser compartilhar.");
+    return;
+  }
+  toast("Atualizando sua localização para seus amigos mútuos 📍");
+  if (mode === "real") startWatchingLocation();
+  requestMyPosition({ center: false, silent: false });
+}
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    if (event.data?.type === "pedir-atualizacao") handleUpdateRequestArrival();
+  });
+}
+const arrivedFromNotification =
+  new URLSearchParams(location.search).get("atualizar") === "1";
+if (arrivedFromNotification) {
+  const params = new URLSearchParams(location.search);
+  params.delete("atualizar");
+  history.replaceState(null, "",
+    location.pathname + (params.toString() ? `?${params}` : "") + location.hash);
+}
+
+// ---------- Android nativo (Capacitor): localização sempre ligada ----------
+// Só roda dentro do APK Android. No navegador/PWA, nada muda: quem
+// manda é o watchPosition comum, com o app aberto.
+let nativeWatcherId = null;
+let nativeLastSentAt = 0;
+let nativeLastSentCoords = null;
+function nativeBackgroundGeolocation() {
+  try {
+    return window.Capacitor?.registerPlugin?.("BackgroundGeolocation") ||
+      window.Capacitor?.Plugins?.BackgroundGeolocation || null;
+  } catch { return null; }
+}
+function nativeHttp() {
+  return window.Capacitor?.Plugins?.CapacitorHttp || null;
+}
+// Token da sessão guardada pelo supabase-js; renova via HTTP nativo se
+// tiver vencido em segundo plano. Se a renovação falhar (ex.: refresh
+// token revogado), a posição volta a enviar ao reabrir o app e logar.
+async function nativeAccessToken() {
+  try {
+    const raw = localStorage.getItem("posso-buscar-auth");
+    const session = raw ? JSON.parse(raw) : null;
+    if (!session?.access_token) return null;
+    if (session.expires_at && session.expires_at * 1000 > Date.now() + 60_000) {
+      return session.access_token;
+    }
+    const http = nativeHttp();
+    if (!http || !session.refresh_token) return session.access_token;
+    const res = await http.post({
+      url: `${CONFIG.supabaseUrl}/auth/v1/token?grant_type=refresh_token`,
+      headers: { apikey: CONFIG.supabaseAnonKey, "Content-Type": "application/json" },
+      data: { refresh_token: session.refresh_token },
+    });
+    const data = typeof res.data === "string" ? JSON.parse(res.data) : res.data;
+    if (res.status >= 200 && res.status < 300 && data?.access_token) {
+      localStorage.setItem("posso-buscar-auth", JSON.stringify({ ...session, ...data }));
+      return data.access_token;
+    }
+    return session.access_token;
+  } catch (err) {
+    console.error("Token nativo:", err);
+    return null;
+  }
+}
+async function sendNativeLocation(coords, accuracy) {
+  if (mode !== "real" || !state.user || !iAmSharing()) return;
+  const nowMs = Date.now();
+  // Bateria: envia no máximo a cada 5 min parado, ou ao andar ~75 m
+  // (o distanceFilter do watcher já limita os callbacks).
+  if (nativeLastSentCoords &&
+      haversineKm(nativeLastSentCoords, coords) < 0.075 &&
+      nowMs - nativeLastSentAt < 5 * 60_000) return;
+  const http = nativeHttp();
+  const token = await nativeAccessToken();
+  if (!http || !token) { maybeSendMyLocation(true); return; }
+  const shared = state.sharing.precision === "aproximada"
+    ? { lat: Math.round(coords.lat * 100) / 100, lng: Math.round(coords.lng * 100) / 100 }
+    : coords;
+  try {
+    const res = await http.post({
+      url: `${CONFIG.supabaseUrl}/rest/v1/locations?on_conflict=user_id`,
+      headers: {
+        apikey: CONFIG.supabaseAnonKey,
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal",
+      },
+      data: {
+        user_id: state.user.id,
+        lat: shared.lat,
+        lng: shared.lng,
+        accuracy_m: state.sharing.precision === "aproximada"
+          ? Math.max(accuracy || 0, 1000) : accuracy,
+        updated_at: new Date().toISOString(),
+      },
+    });
+    if (res.status >= 200 && res.status < 300) {
+      nativeLastSentAt = nowMs;
+      nativeLastSentCoords = coords;
+    } else {
+      console.error("Envio nativo de localização falhou:", res.status, res.data);
+    }
+  } catch (err) {
+    console.error("Envio nativo de localização:", err);
+  }
+}
+async function startNativeWatcher() {
+  if (!isNativeAndroid() || nativeWatcherId !== null) return;
+  const plugin = nativeBackgroundGeolocation();
+  if (!plugin) { console.warn("Plugin de localização em segundo plano indisponível."); return; }
+  try {
+    nativeWatcherId = await plugin.addWatcher({
+      backgroundTitle: "Posso Buscar",
+      backgroundMessage: "Compartilhando sua localização com amigos mútuos. Toque para abrir.",
+      requestPermissions: true,
+      stale: false,
+      distanceFilter: 75,
+    }, (location, error) => {
+      if (error) {
+        console.error("Localização em segundo plano:", error);
+        if (error.code === "NOT_AUTHORIZED") {
+          toast("Permita a localização “o tempo todo” nos ajustes do Android para compartilhar com o app fechado.", true);
+        }
+        return;
+      }
+      if (!location || !iAmSharing()) return;
+      state.me.lat = location.latitude;
+      state.me.lng = location.longitude;
+      state.me.accuracy = location.accuracy ?? null;
+      state.me.realLocation = true;
+      saveJSON("pb_last_coords", { lat: state.me.lat, lng: state.me.lng });
+      sendNativeLocation(
+        { lat: location.latitude, lng: location.longitude }, location.accuracy ?? null);
+      if (!document.hidden) { syncMarkers(); renderPeople(); }
+    });
+  } catch (err) {
+    console.error("Não consegui iniciar a localização em segundo plano:", err);
+    nativeWatcherId = null;
+  }
+}
+async function stopNativeWatcher() {
+  if (nativeWatcherId === null) return;
+  const plugin = nativeBackgroundGeolocation();
+  const id = nativeWatcherId;
+  nativeWatcherId = null;
+  nativeLastSentCoords = null;
+  try { await plugin?.removeWatcher({ id }); } catch { /* já parado */ }
+}
+
 // ---------- Pessoas ----------
 function personRow(p, extra) {
   let seen;
@@ -521,6 +905,7 @@ function personRow(p, extra) {
       <span class="person-info"><strong>${esc(p.name)}</strong>
         <span class="muted small">${esc(p.code)} · ${seen}</span></span>
     </button>
+    ${pedirButtonHtml(p)}
     ${extra || pill}
     ${p.status === "mutual" ? `<span class="dot${online ? "" : " off"}"></span>` : ""}
   </li>`;
@@ -557,6 +942,8 @@ function renderPeople() {
     btn.addEventListener("click", () => removeFriend(btn.dataset.remove)));
   $$("#map-friend-list [data-focus], #mutual-list [data-focus], #pending-list [data-focus]")
     .forEach((btn) => btn.addEventListener("click", () => focusPerson(btn.dataset.focus)));
+  $$("[data-pedir]").forEach((btn) =>
+    btn.addEventListener("click", () => pedirAtualizacao(personById(btn.dataset.pedir))));
  
   renderMapPersonCard();
   renderEmojiContacts();
@@ -701,6 +1088,7 @@ async function removeFriend(id) {
 function makeMutualDemo(person) {
   if (!person || person.status === "mutual") return;
   person.status = "mutual";
+  person.sharing = true;
   person.lat = state.me.lat + (Math.random() - 0.5) * 0.03;
   person.lng = state.me.lng + (Math.random() - 0.5) * 0.03;
   person.lastSeen = Date.now();
@@ -1086,6 +1474,8 @@ async function enterApp() {
   // Mapa abre na minha localização (sem precisar clicar no botão).
   setFollowMe(true);
   requestMyPosition({ center: true, silent: true });
+  syncPushSubscription();
+  if (arrivedFromNotification) handleUpdateRequestArrival();
   await maybeShowLocationPrompt();
 }
 
@@ -1184,6 +1574,7 @@ async function loadSocialData() {
       color: profile.avatar_color || pickColor(otherId),
       emoji: profile.emoji || null,
       status,
+      sharing: Boolean(profile.sharing_enabled) && profile.precision_mode !== "pausada",
       // RLS já filtra, mas reforçamos a regra aqui também:
       lat: status === "mutual" && profile.sharing_enabled && loc ? loc.lat : null,
       lng: status === "mutual" && profile.sharing_enabled && loc ? loc.lng : null,
@@ -1295,6 +1686,7 @@ function subscribeRealtime() {
       if (person) {
         person.name = row.display_name || person.name;
         person.emoji = row.emoji || null;
+        person.sharing = Boolean(row.sharing_enabled) && row.precision_mode !== "pausada";
         if (!row.sharing_enabled || row.precision_mode === "pausada") { person.lat = null; person.lng = null; }
         syncMarkers(); renderPeople();
       }
@@ -1336,6 +1728,9 @@ async function applySharingToBackend() {
 }
 
 function startWatchingLocation() {
+  // No APK Android, quem mantém a localização sempre ligada é o
+  // watcher nativo em segundo plano (com notificação fixa).
+  if (isNativeAndroid()) { startNativeWatcher(); }
   if (watchId !== null || !("geolocation" in navigator)) {
     if (!("geolocation" in navigator)) toast("Este navegador não suporta geolocalização.", true);
     return;
@@ -1351,6 +1746,7 @@ function startWatchingLocation() {
   );
 }
 function stopWatchingLocation() {
+  stopNativeWatcher();
   if (watchId !== null) {
     navigator.geolocation.clearWatch(watchId);
     watchId = null;
@@ -1593,6 +1989,7 @@ async function init() {
     syncSharingUI();
     renderPeople();
     renderMessages();
+    renderNotificationsCard();
     initMap();
     setFollowMe(true);
     requestMyPosition({ center: true, silent: true });
@@ -1608,9 +2005,6 @@ async function init() {
         "⚠️ Não consegui conectar ao backend. Confere o config.js e sua internet, e recarrega a página.";
     }
   }
-  if ("serviceWorker" in navigator &&
-      (location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname))) {
-    navigator.serviceWorker.register("sw.js").catch(() => { /* segue sem cache offline */ });
-  }
+  registerServiceWorker();
 }
 init();

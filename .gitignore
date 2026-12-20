@@ -17,3 +17,26 @@ build/
 # Logs e temporários
 *.log
 tmp/
+
+# Segredos locais — nunca commitar (VAPID privada, keystore Android)
+.vapid-private.local
+.android-release.local/
+*.keystore
+www/
+
+# Android / Capacitor (ver ANDROID.md)
+dist-apk/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/
+*.jks
+
+# Binários gerados no CI (não commitar manualmente):
+# - ícones/splash Android: scripts/gerar-icones-android.py no workflow
+# - jar do Gradle wrapper: gerado com `gradle wrapper` no workflow
+# (icons/*.png do PWA NÃO são ignorados: o workflow icones-pwa.yml
+# gera e commita esses PNGs na main.)
+android/app/src/main/res/**/*.png
+android/gradle/wrapper/gradle-wrapper.jar
