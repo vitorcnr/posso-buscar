@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Posso Buscar — protótipo</title>
   <meta name="description" content="Protótipo de app estilo Buscar (Find My) com chat geral e figurinhas. Localização só entre amigos mútuos.">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3ead9">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141c26">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f3ead9">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <!-- iOS: instalar na tela inicial -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Posso Buscar">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
   <!-- Leaflet (mapa) via CDN; se estiver offline, o app usa um mapa de reserva desenhado em CSS -->
@@ -29,19 +29,20 @@
         </span>
         <div>
           <h1 id="screen-title">Mapa</h1>
-          <p class="subtitle">Posso Buscar · protótipo</p>
+          <p class="subtitle">POSSO BUSCAR</p>
         </div>
       </div>
-      <span class="badge" title="Regra central do app">🔒 Só mútuos veem localização</span>
+      <span class="badge" title="Regra central do app">🔒 Só mútuos</span>
     </header>
 
-    <p id="demo-banner" class="demo-banner" hidden>🧪 Modo demonstração — backend não configurado. Amigos, localizações e mensagens são simulados neste aparelho.</p>
+    <p id="demo-banner" class="demo-banner" hidden>🧪 Modo demonstração</p>
     <p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
 
     <!-- ============ LOGIN ============ -->
     <section id="auth-screen" class="card auth-card" hidden aria-label="Entrar">
-      <h2>Entrar no Posso Buscar</h2>
-      <p class="muted small">Neste aparelho você continua logado depois de entrar uma vez — não precisa pedir código toda vez. Em outro aparelho ou navegador, entre com e-mail + senha (se você criou uma no Perfil) ou pelo link/código que chega no e-mail.</p>
+      <img class="auth-logo" src="icons/icon.svg" alt="" width="72" height="72">
+      <h2>Posso Buscar</h2>
+      <p class="auth-subtitle">Seus amigos, no mapa e no chat.</p>
 
       <div id="remembered-account" class="remembered-account" hidden>
         <div class="person-info">
@@ -57,33 +58,40 @@
       </div>
 
       <div id="auth-returning">
-        <p class="muted small">Use o mesmo e-mail de quando você criou a conta. Se já criou uma senha no Perfil, é só digitar e entrar. Ainda não tem senha? Receba o link/código por e-mail desta vez e crie a senha depois, no Perfil.</p>
         <form id="password-form" class="stack-form">
           <input id="auth-email" type="email" placeholder="seu@email.com" autocomplete="email" required>
-          <input id="auth-password" type="password" placeholder="Sua senha (se você criou uma)" autocomplete="current-password">
-          <button class="primary" type="submit" id="password-submit">Entrar com senha</button>
-          <button class="ghost" type="button" id="auth-otp-submit">Receber link/código por e-mail</button>
+          <input id="auth-password" type="password" placeholder="Senha" autocomplete="current-password">
+          <button class="primary" type="submit" id="password-submit">Entrar</button>
+          <button class="ghost" type="button" id="auth-otp-submit">Entrar pelo e-mail</button>
         </form>
       </div>
 
       <div id="auth-new" hidden>
-        <p class="muted small">Sem senha para começar: a gente te manda um link mágico no e-mail, você escolhe seu nome e já entra no chat geral de todo mundo. Sua localização só aparece para amigos mútuos, e só se você ligar o compartilhamento.</p>
         <form id="auth-form" class="stack-form">
           <input id="auth-email-new" type="email" placeholder="seu@email.com" autocomplete="email" required>
-          <button class="primary" type="submit" id="auth-submit">Enviar link mágico</button>
+          <button class="primary" type="submit" id="auth-submit">Receber link por e-mail</button>
         </form>
       </div>
 
-      <p id="auth-status" class="muted small" aria-live="polite"></p>
-      <p class="muted small">Dica: o app instalado na tela inicial e o navegador guardam logins separados. Se você entrou num deles e abriu o outro, ele pede login de novo — com senha criada, é rapidinho. E seu código de amigo (ex.: vitor#8614) é público, serve para te adicionarem; por isso ele não funciona como senha.</p>
+      <p id="auth-status" class="auth-status" aria-live="polite"></p>
+      <details class="how-it-works">
+        <summary>Como funciona?</summary>
+        <ul>
+          <li>Neste aparelho, você continua logado.</li>
+          <li>Sem senha? Entre pelo link que chega no e-mail. Depois, crie uma senha no Perfil.</li>
+          <li>O app da tela inicial e o navegador têm logins separados.</li>
+          <li>Seu código de amigo é público e serve para te adicionarem — não é senha.</li>
+          <li>Todo mundo com perfil entra no chat geral. Localização, só entre amigos mútuos e com o compartilhamento ligado.</li>
+        </ul>
+      </details>
     </section>
 
     <!-- ============ PRIMEIRO LOGIN: NOME ============ -->
     <section id="profile-screen" class="card auth-card" hidden aria-label="Criar perfil">
       <h2>Como seus amigos vão te ver?</h2>
-      <p class="muted small">Escolha um nome de exibição. A gente gera seu código de convite a partir dele e você já entra no chat geral.</p>
+      <p class="auth-subtitle">É assim que você aparece no mapa e no chat.</p>
       <form id="profile-form" class="stack-form">
-        <input id="profile-name" type="text" placeholder="Seu nome (ex.: Vitor)" autocomplete="name" maxlength="60" required>
+        <input id="profile-name" type="text" placeholder="Seu nome" autocomplete="name" maxlength="60" required>
         <button class="primary" type="submit" id="profile-submit">Criar meu perfil</button>
       </form>
       <p id="profile-status" class="muted small" aria-live="polite"></p>
@@ -95,7 +103,7 @@
         <div id="map-wrap">
           <div id="map" role="application" aria-label="Mapa com a localização dos amigos mútuos"></div>
           <div id="map-fallback" hidden>
-            <p class="fallback-note">Mapa offline — mostrando posições aproximadas dos amigos mútuos.</p>
+            <p class="fallback-note">Mapa offline — posições aproximadas.</p>
             <div id="fallback-pins"></div>
           </div>
           <div class="map-title" aria-hidden="true">POSSO BUSCAR</div>
@@ -112,9 +120,9 @@
         </div>
 
         <div class="people-sheet">
-          <h2 class="section-title">Pessoas <span class="muted small">(toque num nome para ver onde a pessoa está)</span></h2>
+          <h2 class="section-title">Pessoas</h2>
           <ul id="map-friend-list" class="list"></ul>
-          <p class="muted small freshness-note">Posição de agora aparece como “agora”; se a pessoa fechar o app, fica a última posição conhecida (ex.: “há 2 h”) até ela abrir de novo.</p>
+          <details class="how-it-works compact"><summary>Por que “há 2 h”?</summary><p>Com o app fechado, fica a última posição conhecida até a pessoa abrir de novo.</p></details>
         </div>
       </section>
 
@@ -122,18 +130,18 @@
       <section id="screen-pessoas" class="screen" aria-label="Pessoas">
         <div class="card">
           <h2>Adicionar amigo</h2>
-          <p class="muted small" id="add-friend-help">Adicione pelo código da pessoa (ex.: maria#1234). A localização só aparece depois que ela aceitar — aí vocês viram amigos mútuos. O chat geral já é de todo mundo com perfil, sem precisar de amizade.</p>
+          <p class="muted" id="add-friend-help">A localização aparece quando a pessoa aceitar.</p>
           <form id="add-friend-form" class="row gap">
-            <input id="add-friend-input" type="text" placeholder="Código do amigo (ex.: maria#1234)" autocomplete="off" required>
+            <input id="add-friend-input" type="text" placeholder="maria#1234" autocomplete="off" required>
             <button class="primary" type="submit">Adicionar</button>
           </form>
           <p class="muted small">Seu código para compartilhar: <strong id="my-code">vitor#2026</strong></p>
         </div>
 
-        <h2 class="section-title">Amigos mútuos <span class="muted small">(veem sua localização e você vê a deles)</span></h2>
+        <h2 class="section-title">Amigos mútuos</h2>
         <ul id="mutual-list" class="list"></ul>
 
-        <h2 class="section-title">Pendentes <span class="muted small">(sem acesso à localização)</span></h2>
+        <h2 class="section-title">Pendentes</h2>
         <ul id="pending-list" class="list"></ul>
 
       </section>
@@ -154,13 +162,13 @@
               <input id="sticker-upload" type="file" accept="image/webp,image/png,image/jpeg" multiple hidden>
             </label>
           </div>
-          <p class="muted small">Envie as figurinhas que você usa no WhatsApp/Telegram (.webp, .png ou .jpg). Elas ficam salvas neste aparelho.<span id="sticker-local-note" hidden> Por enquanto as figurinhas ainda não sincronizam: só você vê as que enviar aqui.</span></p>
+          <p class="muted small">Salvas neste aparelho.<span id="sticker-local-note" hidden> Ainda não sincronizam.</span></p>
           <div id="sticker-grid"></div>
         </div>
 
         <form id="chat-form" class="chat-bar">
           <button type="button" id="btn-stickers" aria-label="Abrir figurinhas" aria-expanded="false">😊</button>
-          <input id="chat-input" type="text" placeholder="Mensagem para todo mundo…" autocomplete="off">
+          <input id="chat-input" type="text" placeholder="Mensagem…" autocomplete="off">
           <button class="primary" type="submit">Enviar</button>
         </form>
       </section>
@@ -175,14 +183,14 @@
               <span class="muted small">Seu código: <strong id="profile-my-code">—</strong></span>
             </div>
           </div>
-          <p class="muted small">Toque no seu emoji para trocar. Ele aparece no seu pin, nas listas e no chat.</p>
+          
         </div>
 
         <div class="card sharing-card">
           <div class="row between">
             <div>
               <strong>Compartilhar minha localização</strong>
-              <p class="muted small">Só quem é seu amigo <em>mútuo</em> (você adicionou e a pessoa aceitou, ou vice-versa) consegue ver onde você está. Pendentes não veem nada, e estar no chat geral não expõe sua localização. Com o app fechado, sua posição não atualiza: fica a última conhecida até você abrir de novo.</p>
+              <p class="muted">Só amigos mútuos veem você.</p><details class="how-it-works compact"><summary>Saiba mais</summary><p>Pendentes e quem está só no chat não veem sua localização. Com o app fechado, fica a última posição conhecida.</p></details>
             </div>
             <label class="switch" aria-label="Compartilhar minha localização">
               <input type="checkbox" id="toggle-sharing">
@@ -202,7 +210,7 @@
 
         <div class="card" id="notifications-card">
           <h2>Notificações</h2>
-          <p class="muted small">Com as notificações ligadas, um amigo mútuo pode tocar em “Pedir atualização” e você recebe um aviso para abrir o app e atualizar sua localização na hora — útil com o app fechado, quando fica só a última posição conhecida. No iPhone, isso só funciona com o Posso Buscar adicionado à tela inicial e aberto pelo ícone.</p>
+          <p class="muted">Para amigos mútuos pedirem sua atualização.</p><details class="how-it-works compact"><summary>Saiba mais</summary><p>Você recebe um aviso, toca nele e sua localização atualiza ao abrir. No iPhone, o app precisa estar na tela inicial.</p></details>
           <div class="row gap wrap">
             <button class="primary" type="button" id="btn-enable-notifications">Ativar notificações</button>
             <button class="ghost" type="button" id="btn-disable-notifications" hidden>Desativar neste aparelho</button>
@@ -210,12 +218,12 @@
           <p class="muted small" id="notifications-status" aria-live="polite"></p>
         </div>
 
-        <h2 class="section-title">Emojis dos contatos <span class="muted small">(só você vê a sua escolha)</span></h2>
+        <h2 class="section-title">Emojis dos contatos</h2>
         <ul id="emoji-contacts" class="list"></ul>
 
         <div class="card" id="account-card" hidden>
           <h2>Convidar amigos</h2>
-          <p class="muted small">Todo mundo que criar perfil já entra no chat geral automaticamente. Mande o link de convite para virar amigo <em>mútuo</em> de quem abrir e entrar — é a amizade mútua que libera ver a localização um do outro. Estar no chat não expõe onde ninguém está.</p>
+          <p class="muted">Quem abrir vira seu amigo mútuo.</p>
           <div class="row gap wrap">
             <button class="primary" type="button" id="btn-copy-invite">Copiar link de convite</button>
             <button class="ghost" type="button" id="btn-sign-out">Sair da conta</button>
@@ -224,23 +232,23 @@
         </div>
 
         <div class="card" id="password-card" hidden>
-          <h2>Senha para voltar sem código</h2>
-          <p class="muted small">Crie uma senha para entrar em outro aparelho (ou no navegador, se você usa o app instalado — os logins são separados) só com e-mail + senha, sem esperar link/código no e-mail. Neste aparelho você já continua logado. O link/código por e-mail continua funcionando como alternativa se você esquecer a senha.</p>
+          <h2>Senha</h2>
+          <p class="muted">Para entrar sem esperar o e-mail.</p>
           <form id="password-change-form" class="stack-form">
-            <input id="new-password" type="password" placeholder="Nova senha (mínimo 8 caracteres)" autocomplete="new-password" minlength="8" required>
+            <input id="new-password" type="password" placeholder="Nova senha (8+ caracteres)" autocomplete="new-password" minlength="8" required>
             <input id="confirm-password" type="password" placeholder="Repita a nova senha" autocomplete="new-password" minlength="8" required>
-            <button class="primary" type="submit" id="password-change-submit">Criar/trocar senha</button>
+            <button class="primary" type="submit" id="password-change-submit">Salvar senha</button>
           </form>
           <p id="password-status" class="muted small" aria-live="polite"></p>
         </div>
 
         <div class="card">
-          <h2>Instalar na tela inicial</h2>
+          <h2>Tela inicial</h2>
           <ol class="muted small install-steps">
             <li><strong>iPhone (Safari):</strong> toque em Compartilhar → “Adicionar à Tela de Início”.</li>
             <li><strong>Android (Chrome):</strong> menu ⋮ → “Instalar app” / “Adicionar à tela inicial”.</li>
           </ol>
-          <p class="muted small">Com o app fechado, a localização não atualiza em segundo plano no navegador: seus amigos veem sua última posição conhecida e podem tocar em “Pedir atualização” para você receber uma notificação e atualizar ao abrir. No Android, o APK do Posso Buscar mantém a localização sempre ligada — veja o ANDROID.md no repositório.</p>
+          <details class="how-it-works compact"><summary>Saiba mais</summary><p>No iPhone, com o app fechado fica a última posição conhecida; amigos podem pedir atualização por notificação. No Android, o APK mantém a localização sempre ligada.</p></details>
         </div>
       </section>
     </main>
@@ -257,7 +265,7 @@
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="location-modal-title">
         <div class="modal-emoji" aria-hidden="true">📍</div>
         <h2 id="location-modal-title">Posso te buscar?</h2>
-        <p class="muted">Ative sua localização para seus amigos mútuos te verem no mapa — e você ver onde eles estão. Só amigos mútuos veem, você pode pausar quando quiser e a gente guarda só sua última posição, sem histórico. Com o app fechado, fica essa última posição conhecida.</p>
+        <p class="muted">Só amigos mútuos veem você. Dá para pausar quando quiser.</p>
         <button class="primary modal-main-btn" type="button" id="btn-enable-location">Ativar localização</button>
         <button class="ghost modal-main-btn" type="button" id="btn-dismiss-location">Agora não</button>
       </div>
