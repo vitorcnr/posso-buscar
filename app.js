@@ -42,7 +42,7 @@ const initials = (name) =>
   String(name || "?").trim().split(/\s+/).slice(0, 2).map((p) => p[0].toUpperCase()).join("") || "?";
 // Paleta de avatares do design system (DESIGN.md): tons doces, mas escuros
 // o bastante para as iniciais brancas manterem contraste.
-const COLORS = ["#d6336c", "#7c5cd6", "#b45f06", "#178a5b", "#2277b3", "#c93b2a", "#96690a", "#8a5a44"];
+const COLORS = ["#2563a8", "#8a5a33", "#3f6f8f", "#a06a2c", "#4a5a9e", "#96613f", "#2f7f8f", "#7a4a5e"];
 const pickColor = (seed) => COLORS[[...String(seed)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
 
 function haversineKm(a, b) {
@@ -61,6 +61,15 @@ function fmtSeen(ts) {
   if (s < 3600) return `há ${Math.max(1, Math.round(s / 60))} min`;
   if (s < 86400) return `há ${Math.round(s / 3600)} h`;
   return `há ${Math.round(s / 86400)} d`;
+}
+// Frescor da posição: "agora" é ao vivo; passando de 10 min é a última
+// posição conhecida (ex.: a pessoa fechou o app) e o pin fica apagado.
+const STALE_AFTER_MS = 10 * 60_000;
+const isStale = (person) => !person?.lastSeen || Date.now() - person.lastSeen > STALE_AFTER_MS;
+function freshnessText(person) {
+  if (!person?.lastSeen) return "sem posição ainda";
+  const seen = fmtSeen(person.lastSeen);
+  return isStale(person) ? `visto ${seen} · última posição conhecida` : `visto ${seen}`;
 }
 function loadJSON(key, fallback) {
   try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
@@ -256,23 +265,24 @@ function setAppVisible(visible) {
   $("#main-nav").hidden = !visible;
 }
 
-// ---------- Mapa (Leaflet + OpenStreetMap, com reserva offline) ----------
+// ---------- Mapa (Leaflet + CARTO Positron simplificado, com reserva offline) ----------
 let map = null;
 const markers = new Map();
 function pinIcon(person, isMe) {
   const highlighted = !isMe && state.selectedPersonId === person.id;
+  const stale = !isMe && isStale(person);
   const content = isMe ? myAvatarContent() : avatarContent(person);
   const emojiClass = (isMe ? state.myEmoji : emojiFor(person)) ? " has-emoji" : "";
   return L.divIcon({
     className: "",
-    html: `<div class="pin-avatar${isMe ? " me" : ""}${highlighted ? " highlighted" : ""}${emojiClass}" style="background:${isMe ? "" : person.color}" title="${esc(person.name)}">${esc(content)}</div>`,
+    html: `<div class="pin-avatar${isMe ? " me" : ""}${highlighted ? " highlighted" : ""}${stale ? " stale" : ""}${emojiClass}" style="background:${isMe ? "" : person.color}">${esc(content)}</div>`,
     iconSize: [46, 46], iconAnchor: [23, 23],
   });
 }
 function personPopupHtml(person) {
   const dist = myCoordsKnown() ? `${fmtDistance(haversineKm(state.me, person))} de você · ` : "";
   const emoji = emojiFor(person);
-  return `<strong>${emoji ? esc(emoji) + " " : ""}${esc(person.name)}</strong><br>${dist}visto ${fmtSeen(person.lastSeen)}`;
+  return `<strong>${emoji ? esc(emoji) + " " : ""}${esc(person.name)}</strong><br>${dist}${freshnessText(person)}`;
 }
 function initMap() {
   if (map) return;
@@ -286,9 +296,12 @@ function initMap() {
   map = L.map("map", { zoomControl: false }).setView([start.lat, start.lng], myCoordsKnown() ? 15 : 14);
   // Arrastar o mapa desliga o "seguir você" (não recentraliza sozinho).
   map.on("dragstart", () => setFollowMe(false));
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  // Mapa simplificado estilo Find My: tiles claros e minimalistas
+  // (CARTO Positron), sem o excesso de detalhes/rótulos do OSM padrão.
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+    maxZoom: 20,
+    subdomains: "abcd",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
   }).addTo(map);
   syncMarkers();
 }
@@ -325,7 +338,7 @@ function renderFallbackPins() {
   const box = $("#fallback-pins");
   if (!box || $("#map-fallback").hidden) return;
   const pts = mutualFriends().filter(canSeeLocation)
-    .concat(myCoordsKnown() && iAmSharing() ? [{ ...state.me, id: "me", color: "#0a84ff" }] : []);
+    .concat(myCoordsKnown() && iAmSharing() ? [{ ...state.me, id: "me", color: "#2563a8" }] : []);
   if (!pts.length) { box.innerHTML = ""; return; }
   const lats = pts.map((p) => p.lat), lngs = pts.map((p) => p.lng);
   const span = (arr) => Math.max(...arr) - Math.min(...arr) || 0.01;
@@ -334,8 +347,9 @@ function renderFallbackPins() {
     const y = 88 - ((p.lat - Math.min(...lats)) / span(lats)) * 68;
     const content = p.id === "me" ? myAvatarContent() : avatarContent(p);
     const highlighted = state.selectedPersonId === p.id;
+    const stale = p.id !== "me" && isStale(p);
     return `<div class="fallback-pin${highlighted ? " highlighted" : ""}" style="left:${x}%;top:${y}%">
-      <div class="pin-avatar${highlighted ? " highlighted" : ""}" style="background:${p.color};margin:0 auto">${esc(content)}</div>${esc(p.name)}</div>`;
+      <div class="pin-avatar${highlighted ? " highlighted" : ""}${stale ? " stale" : ""}" style="background:${p.color};margin:0 auto">${esc(content)}</div></div>`;
   }).join("");
 }
 function fitMapToPeople() {
@@ -379,7 +393,7 @@ function requestMyPosition({ center = true, silent = false } = {}) {
 $("#btn-my-location").addEventListener("click", () => {
   setFollowMe(true);
   state.selectedPersonId = null;
-  renderMapPersonCard(); syncMarkers(); renderFriendChips();
+  renderMapPersonCard(); syncMarkers();
   requestMyPosition({ center: true });
   if (myCoordsKnown()) centerOnMe(15);
 });
@@ -405,7 +419,7 @@ function focusPerson(id) {
   if (!canSeeLocation(person)) {
     state.selectedPersonId = id;
     showScreen("mapa");
-    renderMapPersonCard(); renderFriendChips();
+    renderMapPersonCard();
     toast(person.status === "mutual"
       ? `${person.name} não está compartilhando a localização agora.`
       : `${person.name} ainda não é seu amigo mútuo — sem localização por enquanto.`, true);
@@ -414,7 +428,7 @@ function focusPerson(id) {
   state.selectedPersonId = id;
   setFollowMe(false); // focar num amigo pausa o "seguir você"
   showScreen("mapa");
-  syncMarkers(); renderMapPersonCard(); renderFriendChips();
+  syncMarkers(); renderMapPersonCard();
   if (map) {
     const zoom = Math.max(map.getZoom(), 16);
     map.flyTo([person.lat, person.lng], zoom, { duration: 0.8 });
@@ -422,7 +436,7 @@ function focusPerson(id) {
   } else {
     renderFallbackPins();
     const dist = myCoordsKnown() ? `${fmtDistance(haversineKm(state.me, person))} de você · ` : "";
-    toast(`${person.name}: ${dist}visto ${fmtSeen(person.lastSeen)}.`);
+    toast(`${person.name}: ${dist}${freshnessText(person)}.`);
   }
 }
 function renderMapPersonCard() {
@@ -436,30 +450,15 @@ function renderMapPersonCard() {
   avatar.classList.toggle("has-emoji", Boolean(emojiFor(person)));
   $("#map-person-name").textContent = person.name;
   $("#map-person-detail").textContent = canSeeLocation(person)
-    ? `${myCoordsKnown() ? fmtDistance(haversineKm(state.me, person)) + " de você · " : ""}visto ${fmtSeen(person.lastSeen)}`
+    ? `${myCoordsKnown() ? fmtDistance(haversineKm(state.me, person)) + " de você · " : ""}${freshnessText(person)}`
     : (person.status === "mutual"
         ? "Não está compartilhando a localização agora"
         : "Ainda não é seu amigo mútuo");
 }
 $("#btn-close-person-card").addEventListener("click", () => {
   state.selectedPersonId = null;
-  renderMapPersonCard(); syncMarkers(); renderFriendChips();
+  renderMapPersonCard(); syncMarkers();
 });
-function renderFriendChips() {
-  const box = $("#friend-chips");
-  const mutual = mutualFriends();
-  box.innerHTML = mutual.map((p) => {
-    const sharing = canSeeLocation(p);
-    return `<button type="button" class="friend-chip${state.selectedPersonId === p.id ? " selected" : ""}${sharing ? "" : " not-sharing"}" data-focus="${p.id}" aria-label="Ver onde ${esc(p.name)} está">
-      <span class="chip-avatar" style="background:${p.color}">${esc(avatarContent(p))}</span>
-      <span class="chip-name">${esc(p.name.split(" ")[0])}</span>
-      <span class="chip-status">${sharing ? "📍" : "🔒"}</span>
-    </button>`;
-  }).join("") || '<span class="friend-chips-empty">Convide amigos para vê-los aqui 📍</span>';
-  $$("#friend-chips [data-focus]").forEach((btn) =>
-    btn.addEventListener("click", () => focusPerson(btn.dataset.focus)));
-}
-
 // ---------- Compartilhamento (consentimento separado do chat) ----------
 const toggleSharing = $("#toggle-sharing");
 toggleSharing.checked = state.sharing.enabled;
@@ -503,7 +502,7 @@ function personRow(p, extra) {
   let seen;
   if (canSeeLocation(p)) {
     const dist = myCoordsKnown() ? `${fmtDistance(haversineKm(state.me, p))} · ` : "";
-    seen = `${dist}visto ${fmtSeen(p.lastSeen)}`;
+    seen = `${dist}${freshnessText(p)}`;
   } else if (p.status === "mutual") {
     seen = "Não está compartilhando a localização agora";
   } else if (p.status === "pending_out") {
@@ -514,7 +513,7 @@ function personRow(p, extra) {
   const pill = p.status === "mutual"
     ? '<span class="pill mutual">Mútuo</span>'
     : '<span class="pill">Pendente · sem localização</span>';
-  const online = p.status === "mutual" && p.lastSeen && Date.now() - p.lastSeen <= 10 * 60_000;
+  const online = p.status === "mutual" && canSeeLocation(p) && !isStale(p);
   const emoji = emojiFor(p);
   return `<li>
     <button type="button" class="person-main" data-focus="${p.id}" aria-label="Ver onde ${esc(p.name)} está">
@@ -558,7 +557,7 @@ function renderPeople() {
     btn.addEventListener("click", () => removeFriend(btn.dataset.remove)));
   $$("#map-friend-list [data-focus], #mutual-list [data-focus], #pending-list [data-focus]")
     .forEach((btn) => btn.addEventListener("click", () => focusPerson(btn.dataset.focus)));
-  renderFriendChips();
+ 
   renderMapPersonCard();
   renderEmojiContacts();
   renderChatMembers();
@@ -802,7 +801,7 @@ function renderMessages() {
 }
 function scrollChat() {
   const box = $("#chat-messages");
-  requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; window.scrollTo(0, document.body.scrollHeight); });
+  requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
 }
 $("#chat-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1559,14 +1558,31 @@ if (mode === "demo") {
 // Reconciliação periódica no modo real: garante que pins/pedidos reflitam o
 // servidor mesmo se algum evento de Realtime se perder (ex.: DELETE).
 setInterval(() => {
-  if (mode === "real" && state.user && state.profile && !document.hidden) scheduleReload();
+  if (document.hidden) return;
+  if (mode === "real" && state.user && state.profile) scheduleReload();
+  renderPeople(); syncMarkers(); // atualiza "visto há X" e pin apagado
 }, 60000);
+// Ao voltar para o app, atualiza minha posição na hora (se o
+// compartilhamento estiver ligado) — com o app fechado ela não
+// atualiza em segundo plano, fica a última posição conhecida.
+function refreshMyLocationOnReturn() {
+  if (document.hidden || !iAmSharing()) return;
+  if (mode === "real" && (!state.user || !state.profile)) return;
+  if (mode === "real") startWatchingLocation();
+  requestMyPosition({ center: false, silent: true });
+  // Re-renderiza frescor ("agora" -> "há X") dos amigos na lista/pins.
+  renderPeople(); syncMarkers();
+}
 document.addEventListener("visibilitychange", () => {
-  if (mode === "real" && state.user && state.profile && !document.hidden) {
+  if (document.hidden) return;
+  refreshMyLocationOnReturn();
+  if (mode === "real" && state.user && state.profile) {
     scheduleReload();
     if (state.activeScreen === "chat") refreshChat().catch((err) => console.error(err));
   }
 });
+window.addEventListener("focus", refreshMyLocationOnReturn);
+window.addEventListener("pageshow", refreshMyLocationOnReturn);
 
 // ---------- Início ----------
 async function init() {
