@@ -60,8 +60,10 @@ o pin focado ganha anel azul de destaque; **pin de posição antiga
   pílula com blur) e o botão de minha localização. Sem chips, sem
   nomes de amigos poluindo a visualização; pin mostra só
   emoji/inicial, e o nome aparece no popup ao tocar.
-- **Mapa simplificado:** tiles claros e minimalistas do **CARTO
-  Positron** (`light_all`, com atribuição OpenStreetMap + CARTO) e um
+- **Mapa simplificado:** tiles claros e minimalistas da **Esri
+  World Light Gray** (base + referência, grátis e sem chave, com
+  atribuição Esri/HERE/Garmin/OpenStreetMap; fallback automático
+  para o OpenStreetMap padrão se os tiles falharem) e um
   leve filtro CSS (`sepia/saturate`) para harmonizar com o bege. Sem
   satélite e sem o excesso de rótulos/ruas coloridas do mapa padrão.
 - **Pessoas fora do mapa:** abaixo dele, uma sheet estilo Find My com

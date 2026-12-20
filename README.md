@@ -13,7 +13,7 @@ Protótipo de um app inspirado no **Buscar (Find My)** do iPhone, com **chat int
 
 ## O que funciona no modo demonstração (sem backend)
 
-- Mapa grande e simplificado (Leaflet + tiles claros CARTO Positron, estilo Find My — sobre o mapa só “POSSO BUSCAR”) com pins dos amigos mútuos se movendo em tempo real (simulação); nomes, distância e frescor (“visto agora”/“há X”) ficam na lista abaixo do mapa. Se o mapa não carregar (offline), aparece um mapa de reserva com as posições aproximadas.
+- Mapa grande e simplificado (Leaflet + tiles claros Esri Light Gray, estilo Find My — sobre o mapa só “POSSO BUSCAR”) com pins dos amigos mútuos se movendo em tempo real (simulação); nomes, distância e frescor (“visto agora”/“há X”) ficam na lista abaixo do mapa. Se o mapa não carregar (offline), aparece um mapa de reserva com as posições aproximadas.
 - Botão “Minha localização” usando a Geolocation API (só com a sua permissão).
 - Aba **Pessoas**: amigos mútuos, convites pendentes (enviados e recebidos, com botão Aceitar) e adicionar amigo por nome/código — o aceite é simulado após alguns segundos, a pessoa vira mútua e aparece no mapa (no chat geral ela já estava).
 - Interruptor “Compartilhar minha localização” + precisão **Precisa / Aproximada (~1 km) / Pausar**.
@@ -146,4 +146,4 @@ posso-buscar/
 └── README.md
 ```
 
-Mapa: [Leaflet](https://leafletjs.com/) + tiles simplificados [CARTO Positron](https://carto.com/attributions), dados © colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright), carregados via CDN.
+Mapa: [Leaflet](https://leafletjs.com/) + tiles simplificados Esri World Light Gray (base + referência), Tiles © Esri — Esri, HERE, Garmin, © colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright); se os tiles falharem, o app cai para o OpenStreetMap padrão, carregados via CDN.
