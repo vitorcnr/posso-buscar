@@ -230,13 +230,15 @@ const CONTACT_EMOJIS = ["🦊","🐼","🦁","🐸","🦉","🐙","🦄","🐢",
   "⭐","🔥","💜","💙","💚","🧡","🍓","🍕","🎧","⚽","🎮","📚","🚀","🌈","☀️","🌙","💎","🎈"];
 
 // ---------- Navegação ----------
-const TITLES = { mapa: "Mapa", chat: "Chat", perfil: "Perfil", pessoas: "Pessoas" };
+const TITLES = { mapa: "POSSO BUSCAR", chat: "Chat", perfil: "Perfil", pessoas: "Pessoas" };
 $$(".tab").forEach((tab) => tab.addEventListener("click", () => showScreen(tab.dataset.screen)));
 function showScreen(name) {
   state.activeScreen = name;
   $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.screen === name));
   $$(".screen").forEach((s) => s.classList.toggle("active", s.id === `screen-${name}`));
   $("#screen-title").textContent = TITLES[name];
+  $("#screen-title").classList.toggle("brand-title", name === "mapa");
+  $("#screen-subtitle").hidden = name === "mapa";
   if (name === "chat") {
     markChatRead();
     renderBadge(); scrollChat();
@@ -265,7 +267,7 @@ function setAppVisible(visible) {
   $("#main-nav").hidden = !visible;
 }
 
-// ---------- Mapa (Leaflet + CARTO Positron simplificado, com reserva offline) ----------
+// ---------- Mapa (Leaflet + Esri Light Gray simplificado, com reserva offline) ----------
 let map = null;
 const markers = new Map();
 function pinIcon(person, isMe) {
@@ -296,13 +298,34 @@ function initMap() {
   map = L.map("map", { zoomControl: false }).setView([start.lat, start.lng], myCoordsKnown() ? 15 : 14);
   // Arrastar o mapa desliga o "seguir você" (não recentraliza sozinho).
   map.on("dragstart", () => setFollowMe(false));
-  // Mapa simplificado estilo Find My: tiles claros e minimalistas
-  // (CARTO Positron), sem o excesso de detalhes/rótulos do OSM padrão.
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-    maxZoom: 20,
-    subdomains: "abcd",
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-  }).addTo(map);
+  // Mapa simplificado estilo Find My: base cinza clarinha da Esri
+  // (grátis, sem chave) + referência discreta de rótulos por cima.
+  // Se os tiles falharem, cai para o OpenStreetMap padrão — o mapa
+  // nunca fica em branco nem com marca d'água pedindo chave.
+  const esriAttribution = 'Tiles &copy; <a href="https://www.esri.com/">Esri</a> — Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
+  const baseLayer = L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom: 16, attribution: esriAttribution });
+  const labelLayer = L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom: 16, attribution: esriAttribution });
+  let tileErrors = 0;
+  let fellBackToOsm = false;
+  const onTileError = () => {
+    tileErrors += 1;
+    if (fellBackToOsm || tileErrors < 4) return;
+    fellBackToOsm = true;
+    map.removeLayer(baseLayer);
+    map.removeLayer(labelLayer);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(map);
+  };
+  baseLayer.on("tileerror", onTileError);
+  labelLayer.on("tileerror", onTileError);
+  baseLayer.addTo(map);
+  labelLayer.addTo(map);
   syncMarkers();
 }
 function sharedMyCoords() {
@@ -678,9 +701,9 @@ function pedirButtonHtml(p) {
   const lastAsk = Number(loadJSON(`pb_pedir_${p.id}`, 0)) || 0;
   const cooling = Date.now() - lastAsk < PEDIR_COOLDOWN_MS;
   if (fresh) {
-    return `<button class="ghost" type="button" disabled title="A posição já está atualizada">Atualizado agora</button>`;
+    return `<button class="ghost pedir-btn" type="button" disabled title="A posição já está atualizada" aria-label="Posição de ${esc(p.name)} já atualizada">✓ Agora</button>`;
   }
-  return `<button class="ghost" type="button" data-pedir="${p.id}" ${cooling ? "disabled" : ""}>${cooling ? "Pedido enviado" : "Pedir atualização"}</button>`;
+  return `<button class="ghost pedir-btn" type="button" data-pedir="${p.id}" ${cooling ? "disabled" : ""} aria-label="Pedir atualização da localização de ${esc(p.name)}">${cooling ? "✓ Pedido" : "↻ Atualizar"}</button>`;
 }
 async function pedirAtualizacao(person) {
   if (!person) return;
@@ -882,7 +905,7 @@ async function stopNativeWatcher() {
 }
 
 // ---------- Pessoas ----------
-function personRow(p, extra) {
+function personRow(p, extra, opts = {}) {
   let seen;
   if (canSeeLocation(p)) {
     const dist = myCoordsKnown() ? `${fmtDistance(haversineKm(state.me, p))} · ` : "";
@@ -894,8 +917,9 @@ function personRow(p, extra) {
   } else {
     seen = "Quer te adicionar";
   }
+  // Sem selo "Mútuo": se a localização aparece, já é mútuo.
   const pill = p.status === "mutual"
-    ? '<span class="pill mutual">Mútuo</span>'
+    ? ""
     : '<span class="pill">Pendente · sem localização</span>';
   const online = p.status === "mutual" && canSeeLocation(p) && !isStale(p);
   const emoji = emojiFor(p);
@@ -903,7 +927,7 @@ function personRow(p, extra) {
     <button type="button" class="person-main" data-focus="${p.id}" aria-label="Ver onde ${esc(p.name)} está">
       <span class="avatar${emoji ? " has-emoji" : ""}" style="background:${p.color}">${esc(avatarContent(p))}</span>
       <span class="person-info"><strong>${esc(p.name)}</strong>
-        <span class="muted small">${esc(p.code)} · ${seen}</span></span>
+        <span class="muted small">${opts.showCode ? esc(p.code) + " · " : ""}${seen}</span></span>
     </button>
     ${pedirButtonHtml(p)}
     ${extra || pill}
@@ -923,8 +947,9 @@ function renderPeople() {
       $("#map-friend-list").innerHTML;
   }
   $("#mutual-list").innerHTML = mutual.map((p) => personRow(p,
-    `<span class="person-actions"><span class="pill mutual">Mútuo</span>` +
-    `<button class="ghost danger" data-remove="${p.id}">Remover</button></span>`)).join("") ||
+    `<span class="person-actions">` +
+    `<button class="ghost danger" data-remove="${p.id}">Remover</button></span>`,
+    { showCode: true })).join("") ||
     '<li class="muted small">Nenhum amigo mútuo ainda.</li>';
   $("#pending-list").innerHTML = state.people
     .filter((p) => p.status !== "mutual")
@@ -932,7 +957,8 @@ function renderPeople() {
       ? `<span class="person-actions"><button class="primary" data-accept="${p.id}">Aceitar</button>` +
         `<button class="ghost danger" data-decline="${p.id}">Recusar</button></span>`
       : `<span class="person-actions"><span class="pill">Pendente · sem localização</span>` +
-        `<button class="ghost danger" data-decline="${p.id}">Cancelar</button></span>`))
+        `<button class="ghost danger" data-decline="${p.id}">Cancelar</button></span>`,
+      { showCode: true }))
     .join("") || '<li class="muted small">Nenhum convite pendente.</li>';
   $$("#pending-list [data-accept]").forEach((btn) =>
     btn.addEventListener("click", () => acceptFriend(btn.dataset.accept)));
