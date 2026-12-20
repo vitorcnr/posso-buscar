@@ -230,15 +230,15 @@ const CONTACT_EMOJIS = ["🦊","🐼","🦁","🐸","🦉","🐙","🦄","🐢",
   "⭐","🔥","💜","💙","💚","🧡","🍓","🍕","🎧","⚽","🎮","📚","🚀","🌈","☀️","🌙","💎","🎈"];
 
 // ---------- Navegação ----------
-const TITLES = { mapa: "POSSO BUSCAR", chat: "Chat", perfil: "Perfil", pessoas: "Pessoas" };
+const TITLES = { mapa: "POSSO BUSCAR", chat: "POSSO CONVERSAR", perfil: "Perfil", pessoas: "Pessoas" };
 $$(".tab").forEach((tab) => tab.addEventListener("click", () => showScreen(tab.dataset.screen)));
 function showScreen(name) {
   state.activeScreen = name;
   $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.screen === name));
   $$(".screen").forEach((s) => s.classList.toggle("active", s.id === `screen-${name}`));
   $("#screen-title").textContent = TITLES[name];
-  $("#screen-title").classList.toggle("brand-title", name === "mapa");
-  $("#screen-subtitle").hidden = name === "mapa";
+  $("#screen-title").classList.toggle("brand-title", name === "mapa" || name === "chat");
+  $("#screen-subtitle").hidden = name === "mapa" || name === "chat";
   if (name === "chat") {
     markChatRead();
     renderBadge(); scrollChat();
