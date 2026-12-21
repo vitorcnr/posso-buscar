@@ -130,8 +130,9 @@ create table if not exists public.circle_members (
 create index if not exists circle_members_user_idx
   on public.circle_members (user_id);
 
--- Chat geral estilo Telegram: texto, foto, vídeo, vídeo bola e figurinha
--- (migration-008). body é o texto/legenda/emoji; media_url aponta para o
+-- Chat geral estilo Telegram: texto, foto, vídeo, vídeo bola, figurinha
+-- e áudio (migrations 008/009). body é texto/legenda/emoji/duração do
+-- áudio em segundos; media_url aponta para o
 -- bucket chat-media. Mensagens antigas são kind='text'.
 create table if not exists public.messages (
   id         uuid primary key default gen_random_uuid(),
@@ -139,13 +140,13 @@ create table if not exists public.messages (
   sender_id  uuid not null references public.profiles (id) on delete cascade,
   body       text,
   kind       text not null default 'text'
-             check (kind in ('text', 'image', 'video', 'video_note', 'sticker')),
+             check (kind in ('text', 'image', 'video', 'video_note', 'sticker', 'audio')),
   media_url  text,
   created_at timestamptz not null default now(),
   check (body is null or char_length(btrim(body)) between 1 and 2000),
   check (
     (kind = 'text' and body is not null)
-    or (kind in ('image', 'video', 'video_note') and media_url is not null)
+    or (kind in ('image', 'video', 'video_note', 'audio') and media_url is not null)
     or (kind = 'sticker' and (media_url is not null or body is not null))
   )
 );
@@ -983,7 +984,7 @@ create policy "avatars_delete_own"
 
 -- ----------------------------------------------------------------------------
 -- Mídia do chat + figurinhas da conta — ver migration-008.sql
--- Bucket público chat-media (25 MB, image/* e video/*), escrita só do
+-- Bucket público chat-media (25 MB, imagem/vídeo/áudio), escrita só do
 -- dono na própria pasta; tabela stickers só do dono.
 -- ----------------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -991,7 +992,8 @@ values (
   'chat-media', 'chat-media', true, 26214400,
   array[
     'image/jpeg', 'image/png', 'image/webp', 'image/gif',
-    'video/mp4', 'video/webm', 'video/quicktime'
+    'video/mp4', 'video/webm', 'video/quicktime',
+    'audio/webm', 'audio/mp4', 'audio/x-m4a', 'audio/mpeg', 'audio/ogg'
   ]
 )
 on conflict (id) do update set

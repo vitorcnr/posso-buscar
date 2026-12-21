@@ -1198,8 +1198,8 @@ function renderChatMembers() {
   const el = $("#chat-members");
   if (mode === "demo") {
     const names = ["Você", ...state.people.map((p) => p.name)];
-    el.textContent = names.join(", ") +
-      "";
+    el.textContent = `· ${names.length} ${names.length === 1 ? "pessoa" : "pessoas"}`;
+    el.title = names.join(", ");
     return;
   }
   const ids = state.chatMemberIds.length
@@ -1208,10 +1208,10 @@ function renderChatMembers() {
   const names = ids.map((id) =>
     id === state.user?.id ? "Você" : (state.profilesById.get(id)?.display_name || "Amigo"));
   const count = names.length;
-  el.textContent = (count
-    ? `${count} ${count === 1 ? "pessoa" : "pessoas"}: ${names.join(", ")}`
-    : "Todo mundo que criar perfil entra aqui") +
-    "";
+  el.textContent = count
+    ? `· ${count} ${count === 1 ? "pessoa" : "pessoas"}`
+    : "";
+  el.title = names.join(", ");
 }
 
 // ---------- Emojis dos contatos (aba Perfil) ----------
@@ -1834,6 +1834,10 @@ function addMessage(msg, { persistDemo = true } = {}) {
     else { state.unread++; renderBadge(); }
   }
 }
+const fmtClock = (secs) => {
+  const s = Math.max(0, Math.round(Number(secs) || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
 function renderMessages() {
   $("#chat-messages").innerHTML = state.messages.map((m) => {
     if (m.type === "system") return `<div class="msg system">${esc(m.text)}</div>`;
@@ -1858,6 +1862,10 @@ function renderMessages() {
     }
     if (m.type === "video" && m.mediaUrl) {
       return `<div class="msg-row ${mine ? "me" : "them"}">${avatar}<div class="msg media ${mine ? "me" : "them"}">${who}<video class="msg-video" src="${esc(m.mediaUrl)}" controls playsinline preload="metadata"></video>${caption}</div></div>`;
+    }
+    if (m.type === "audio" && m.mediaUrl) {
+      const dur = Number(m.duration) || (Number(m.text) > 0 ? Number(m.text) : 0);
+      return `<div class="msg-row ${mine ? "me" : "them"}">${avatar}<div class="msg audio-msg ${mine ? "me" : "them"}">${who}<div class="audio-player" data-audio-player data-duration="${dur || ""}"><button type="button" class="audio-play-btn" data-audio-toggle aria-label="Ouvir áudio">▶</button><button type="button" class="audio-progress" data-audio-seek aria-label="Progresso do áudio"><span class="audio-progress-fill"></span></button><span class="audio-time">${dur ? fmtClock(dur) : "0:00"}</span><audio src="${esc(m.mediaUrl)}" preload="metadata"></audio></div></div></div>`;
     }
     if (m.type === "video_note" && m.mediaUrl) {
       return `<div class="msg-row ${mine ? "me" : "them"}">${avatar}<div class="msg video-note ${mine ? "me" : "them"}">${who}<button type="button" class="video-note-btn" data-video-note aria-label="Tocar vídeo bola"><video src="${esc(m.mediaUrl)}" playsinline preload="metadata"></video><span class="video-note-play" aria-hidden="true">▶</span></button>${caption}</div></div>`;
@@ -1893,6 +1901,51 @@ $("#chat-messages").addEventListener("click", (e) => {
     }
     return;
   }
+  const audioBtn = e.target.closest("[data-audio-toggle]");
+  const seekBtn = e.target.closest("[data-audio-seek]");
+  if (audioBtn || seekBtn) {
+    const box = (audioBtn || seekBtn).closest("[data-audio-player]");
+    const audio = box?.querySelector("audio");
+    if (!audio) return;
+    if (!audio.dataset.bound) {
+      audio.dataset.bound = "1";
+      const fill = box.querySelector(".audio-progress-fill");
+      const time = box.querySelector(".audio-time");
+      const toggle = box.querySelector("[data-audio-toggle]");
+      const total = () => (Number.isFinite(audio.duration) && audio.duration > 0)
+        ? audio.duration : (Number(box.dataset.duration) || 0);
+      audio.addEventListener("timeupdate", () => {
+        const t = total();
+        if (fill) fill.style.width = t ? `${Math.min(100, (audio.currentTime / t) * 100)}%` : "0%";
+        if (time) time.textContent = fmtClock(audio.currentTime || t);
+      });
+      audio.addEventListener("loadedmetadata", () => {
+        if (time && audio.paused) time.textContent = fmtClock(total());
+      });
+      const reset = () => {
+        if (toggle) toggle.textContent = "▶";
+        if (fill) fill.style.width = "0%";
+        if (time) time.textContent = fmtClock(total());
+      };
+      audio.addEventListener("pause", () => { if (toggle) toggle.textContent = "▶"; });
+      audio.addEventListener("ended", reset);
+      audio.addEventListener("play", () => { if (toggle) toggle.textContent = "❚❚"; });
+    }
+    if (seekBtn) {
+      const rect = seekBtn.getBoundingClientRect();
+      const total = (Number.isFinite(audio.duration) && audio.duration > 0)
+        ? audio.duration : (Number(box.dataset.duration) || 0);
+      if (total && rect.width) {
+        audio.currentTime = Math.min(total, Math.max(0, ((e.clientX - rect.left) / rect.width) * total));
+      }
+      return;
+    }
+    if (audio.paused) {
+      $$("#chat-messages audio, #chat-messages video").forEach((v) => { if (v !== audio) v.pause(); });
+      audio.play().catch(() => toast("Não consegui tocar esse áudio.", true));
+    } else audio.pause();
+    return;
+  }
   const btn = e.target.closest("[data-chat-profile]");
   if (btn) openPersonProfile(btn.dataset.chatProfile);
 });
@@ -1900,11 +1953,18 @@ $("#btn-close-media-viewer")?.addEventListener("click", () => { $("#media-viewer
 $("#media-viewer-modal")?.addEventListener("click", (e) => {
   if (e.target.id === "media-viewer-modal") e.target.hidden = true;
 });
+function syncChatComposerButtons() {
+  const hasText = $("#chat-input").value.trim().length > 0;
+  $("#btn-chat-mic").hidden = hasText;
+  $("#chat-form .chat-send-btn").hidden = !hasText;
+}
+$("#chat-input").addEventListener("input", syncChatComposerButtons);
 $("#chat-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = $("#chat-input").value.trim();
   if (!text) return;
   $("#chat-input").value = "";
+  syncChatComposerButtons();
   if (mode === "demo") {
     addMessage({ from: "me", type: "text", text });
     maybeReply();
@@ -1916,6 +1976,7 @@ $("#chat-form").addEventListener("submit", async (e) => {
   }
   if (!state.globalCircleId) {
     $("#chat-input").value = text;
+    syncChatComposerButtons();
     toast("Chat geral ainda carregando… tenta de novo em instantes.", true);
     return;
   }
@@ -1935,6 +1996,7 @@ $("#chat-form").addEventListener("submit", async (e) => {
     markChatRead(); renderBadge();
   } catch (err) {
     $("#chat-input").value = text;
+    syncChatComposerButtons();
     toast(friendlyError(err, "Mensagem não enviada. Tenta de novo?"), true);
   }
 });
@@ -1943,6 +2005,7 @@ function rowToMessage(row) {
   return {
     id: row.id, from: row.sender_id, type: kind, text: row.body || "",
     mediaUrl: row.media_url || null, circleId: row.circle_id,
+    duration: kind === "audio" && Number(row.body) > 0 ? Number(row.body) : undefined,
     sticker: kind === "sticker"
       ? (row.media_url ? { kind: "img", src: row.media_url } : { kind: "emoji", value: row.body || "😂" })
       : undefined,
@@ -1954,6 +2017,7 @@ const messagePreviewText = (row) => {
   if (row.kind === "image") return "📷 Foto";
   if (row.kind === "video") return "🎬 Vídeo";
   if (row.kind === "video_note") return "⭕ Vídeo bola";
+  if (row.kind === "audio") return "🎙️ Áudio";
   if (row.kind === "sticker") return row.media_url ? "Figurinha" : (row.body || "Figurinha");
   return String(row.body || "").slice(0, 60);
 };
@@ -2018,12 +2082,13 @@ const chatMediaExt = (file) => {
   if (fromName && /^[a-z0-9]{2,5}$/.test(fromName)) return fromName;
   return ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
     "image/gif": "gif", "video/mp4": "mp4", "video/webm": "webm",
-    "video/quicktime": "mov" })[file.type] || "bin";
+    "video/quicktime": "mov", "audio/webm": "webm", "audio/mp4": "m4a",
+    "audio/x-m4a": "m4a", "audio/mpeg": "mp3", "audio/ogg": "ogg" })[String(file.type || "").split(";")[0]] || "bin";
 };
 async function uploadChatMedia(file, folder) {
   const path = `${state.user.id}/${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${chatMediaExt(file)}`;
   const { error } = await sb.storage.from("chat-media")
-    .upload(path, file, { contentType: file.type || "application/octet-stream", cacheControl: "3600", upsert: false });
+    .upload(path, file, { contentType: String(file.type || "application/octet-stream").split(";")[0], cacheControl: "3600", upsert: false });
   if (error) throw error;
   const { data } = sb.storage.from("chat-media").getPublicUrl(path);
   if (!data?.publicUrl) throw new Error("Upload feito, mas não consegui pegar o link do arquivo.");
@@ -2122,11 +2187,37 @@ $("#btn-send-media")?.addEventListener("click", async () => {
 });
 
 // ----- Vídeo bola (video note redondo, até 60s) -----
-let videoNoteStream = null, videoNoteRecorder = null, videoNoteChunks = [];
+// A prévia e a gravação NÃO são espelhadas: o quadro da câmera é
+// desenhado num canvas sem inversão e é esse canvas que é gravado,
+// então esquerda/direita ficam do lado certo na frontal e na
+// traseira. Virar a câmera troca só a fonte do canvas (o áudio e o
+// MediaRecorder continuam), sem perder a gravação em andamento.
+let videoNoteStream = null;      // stream de vídeo atual (só vídeo)
+let videoNoteAudioTrack = null;  // microfone, mantido ao virar a câmera
+let videoNoteRecorder = null, videoNoteChunks = [];
 let videoNoteBlob = null, videoNoteTimerId = null, videoNoteStartedAt = 0;
+let videoNoteFacing = "user";    // "user" (frontal) | "environment" (traseira)
+let videoNoteDrawRaf = null, videoNoteFlipping = false;
+
+function drawVideoNoteFrame() {
+  const preview = $("#video-note-preview");
+  const canvas = $("#video-note-canvas");
+  if (preview.readyState >= 2 && preview.videoWidth) {
+    const side = Math.min(preview.videoWidth, preview.videoHeight);
+    const sx = (preview.videoWidth - side) / 2;
+    const sy = (preview.videoHeight - side) / 2;
+    // Sem scale(-1, 1): imagem do lado certo, nunca espelhada.
+    canvas.getContext("2d").drawImage(preview, sx, sy, side, side, 0, 0, canvas.width, canvas.height);
+  }
+  videoNoteDrawRaf = requestAnimationFrame(drawVideoNoteFrame);
+}
 function stopVideoNoteStream() {
+  cancelAnimationFrame(videoNoteDrawRaf);
+  videoNoteDrawRaf = null;
   videoNoteStream?.getTracks().forEach((t) => t.stop());
   videoNoteStream = null;
+  videoNoteAudioTrack?.stop();
+  videoNoteAudioTrack = null;
   clearInterval(videoNoteTimerId);
 }
 function closeVideoNote() {
@@ -2134,15 +2225,34 @@ function closeVideoNote() {
   stopVideoNoteStream();
   videoNoteBlob = null;
   const preview = $("#video-note-preview");
-  preview.pause(); preview.removeAttribute("src"); preview.load();
+  preview.pause(); preview.removeAttribute("src"); preview.srcObject = null; preview.load();
   preview.hidden = true; preview.muted = true; preview.controls = false;
   $("#video-note-placeholder").hidden = false;
   $("#video-note-timer").hidden = true;
+  $("#btn-flip-video-note").hidden = true;
   $("#btn-record-video-note").hidden = false;
   $("#btn-record-video-note").textContent = "● Gravar";
   $("#btn-send-video-note").hidden = true;
   $("#video-note-status").textContent = "Até 60 segundos.";
   $("#video-note-modal").hidden = true;
+}
+async function openVideoNoteCamera(facing) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: facing }, width: { ideal: 480 }, height: { ideal: 480 } },
+    audio: !videoNoteAudioTrack,
+  });
+  if (!videoNoteAudioTrack) videoNoteAudioTrack = stream.getAudioTracks()[0] || null;
+  const old = videoNoteStream;
+  videoNoteStream = new MediaStream(stream.getVideoTracks());
+  videoNoteFacing = facing;
+  const preview = $("#video-note-preview");
+  preview.srcObject = videoNoteStream;
+  preview.muted = true; preview.hidden = false; preview.controls = false;
+  $("#video-note-placeholder").hidden = true;
+  $("#btn-flip-video-note").hidden = false;
+  await preview.play().catch(() => {});
+  old?.getTracks().forEach((t) => t.stop());
+  if (!videoNoteDrawRaf) drawVideoNoteFrame();
 }
 $("#btn-video-note")?.addEventListener("click", async () => {
   closeAttachMenu();
@@ -2154,19 +2264,28 @@ $("#btn-video-note")?.addEventListener("click", async () => {
   }
   $("#btn-record-video-note").disabled = false;
   try {
-    videoNoteStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 480 } },
-      audio: true,
-    });
-    const preview = $("#video-note-preview");
-    preview.srcObject = videoNoteStream;
-    preview.muted = true; preview.hidden = false;
-    $("#video-note-placeholder").hidden = true;
-    await preview.play().catch(() => {});
-    $("#video-note-status").textContent = "Pronto. Toca em Gravar quando quiser.";
+    await openVideoNoteCamera(videoNoteFacing);
+    $("#video-note-status").textContent = "Pronto. Toca em Gravar quando quiser. O botão ↻ vira a câmera.";
   } catch (err) {
     console.error(err);
     $("#video-note-status").textContent = "Sem permissão de câmera/microfone. Libera nas configurações do navegador/app e tenta de novo.";
+  }
+});
+$("#btn-flip-video-note")?.addEventListener("click", async () => {
+  if (videoNoteFlipping || videoNoteBlob) return;
+  videoNoteFlipping = true;
+  const next = videoNoteFacing === "user" ? "environment" : "user";
+  try {
+    // Só troca a fonte do canvas: se estiver gravando, continua gravando.
+    await openVideoNoteCamera(next);
+    $("#video-note-status").textContent = videoNoteRecorder?.state === "recording"
+      ? "Gravando… câmera virada, sem parar."
+      : (next === "user" ? "Câmera frontal (sem espelhar)." : "Câmera traseira.");
+  } catch (err) {
+    console.error(err);
+    toast("Não consegui virar a câmera neste aparelho.", true);
+  } finally {
+    videoNoteFlipping = false;
   }
 });
 $("#btn-cancel-video-note")?.addEventListener("click", closeVideoNote);
@@ -2178,20 +2297,34 @@ $("#btn-record-video-note")?.addEventListener("click", () => {
   if (!videoNoteStream) { toast("A câmera ainda não abriu.", true); return; }
   const mime = ["video/mp4", "video/webm;codecs=vp9,opus", "video/webm"]
     .find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+  // Grava o canvas (lado certo, virar a câmera não interrompe) + microfone.
+  const canvas = $("#video-note-canvas");
+  let recordStream = null;
+  try {
+    recordStream = canvas.captureStream(30);
+    if (videoNoteAudioTrack) recordStream.addTrack(videoNoteAudioTrack);
+  } catch { recordStream = null; }
+  if (!recordStream) {
+    recordStream = new MediaStream([
+      ...videoNoteStream.getVideoTracks(),
+      ...(videoNoteAudioTrack ? [videoNoteAudioTrack] : []),
+    ]);
+  }
   videoNoteChunks = []; videoNoteBlob = null;
-  videoNoteRecorder = new MediaRecorder(videoNoteStream,
+  videoNoteRecorder = new MediaRecorder(recordStream,
     mime ? { mimeType: mime, videoBitsPerSecond: 800_000 } : undefined);
   videoNoteRecorder.ondataavailable = (e) => { if (e.data.size) videoNoteChunks.push(e.data); };
   videoNoteRecorder.onstop = () => {
     clearInterval(videoNoteTimerId);
-    const type = videoNoteRecorder.mimeType || mime || "video/webm";
+    const type = (videoNoteRecorder.mimeType || mime || "video/webm").split(";")[0];
     videoNoteBlob = new Blob(videoNoteChunks, { type });
     stopVideoNoteStream();
     const preview = $("#video-note-preview");
     preview.srcObject = null;
     preview.src = URL.createObjectURL(videoNoteBlob);
-    preview.muted = false; preview.controls = true; preview.loop = true;
+    preview.muted = false; preview.controls = true; preview.loop = true; preview.hidden = false;
     preview.play().catch(() => {});
+    $("#btn-flip-video-note").hidden = true;
     $("#btn-record-video-note").hidden = true;
     $("#btn-send-video-note").hidden = false;
     $("#video-note-status").textContent = "Ficou bom? Envia ou cancela e grava outro.";
@@ -2202,11 +2335,11 @@ $("#btn-record-video-note")?.addEventListener("click", () => {
   timer.hidden = false; timer.textContent = "0:00";
   videoNoteTimerId = setInterval(() => {
     const secs = Math.floor((Date.now() - videoNoteStartedAt) / 1000);
-    timer.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+    timer.textContent = fmtClock(secs);
     if (secs >= 60 && videoNoteRecorder?.state === "recording") videoNoteRecorder.stop();
   }, 250);
   $("#btn-record-video-note").textContent = "■ Parar";
-  $("#video-note-status").textContent = "Gravando… toca em Parar quando terminar.";
+  $("#video-note-status").textContent = "Gravando… ↻ vira a câmera sem parar.";
 });
 $("#btn-send-video-note")?.addEventListener("click", async () => {
   if (!videoNoteBlob) return;
@@ -2225,6 +2358,109 @@ $("#btn-send-video-note")?.addEventListener("click", async () => {
     closeVideoNote();
   } catch (err) {
     toast(friendlyError(err, "Não consegui enviar o vídeo bola. Tenta de novo?"), true);
+  } finally {
+    btn.disabled = false; btn.textContent = "Enviar";
+  }
+});
+
+// ----- Mensagem de voz (áudio estilo Telegram, até 5 min) -----
+let audioNoteStream = null, audioNoteRecorder = null, audioNoteChunks = [];
+let audioNoteBlob = null, audioNoteTimerId = null, audioNoteStartedAt = 0, audioNoteDuration = 0;
+function stopAudioNoteStream() {
+  audioNoteStream?.getTracks().forEach((t) => t.stop());
+  audioNoteStream = null;
+  clearInterval(audioNoteTimerId);
+}
+function closeAudioNote() {
+  if (audioNoteRecorder?.state === "recording") audioNoteRecorder.stop();
+  stopAudioNoteStream();
+  audioNoteBlob = null; audioNoteDuration = 0;
+  const preview = $("#audio-note-preview");
+  preview.pause(); preview.removeAttribute("src"); preview.load(); preview.hidden = true;
+  $("#audio-note-timer").textContent = "0:00";
+  $("#audio-note-dot").classList.remove("recording");
+  $("#btn-record-audio-note").hidden = false;
+  $("#btn-record-audio-note").textContent = "● Gravar";
+  $("#btn-send-audio-note").hidden = true;
+  $("#audio-note-status").textContent = "Toca em Gravar e fala pertinho do microfone.";
+  $("#audio-note-modal").hidden = true;
+}
+async function openAudioNote() {
+  closeAttachMenu();
+  $("#audio-note-modal").hidden = false;
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    $("#audio-note-status").textContent = "Este navegador não grava áudio aqui. Tenta pelo Chrome/Safari atualizado.";
+    $("#btn-record-audio-note").disabled = true;
+    return;
+  }
+  $("#btn-record-audio-note").disabled = false;
+  try {
+    audioNoteStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    $("#audio-note-status").textContent = "Pronto. Toca em Gravar quando quiser.";
+  } catch (err) {
+    console.error(err);
+    $("#audio-note-status").textContent = "Sem permissão de microfone. Libera nas configurações do navegador/app e tenta de novo.";
+  }
+}
+$("#btn-chat-mic")?.addEventListener("click", openAudioNote);
+$("#btn-attach-audio")?.addEventListener("click", openAudioNote);
+$("#btn-cancel-audio-note")?.addEventListener("click", closeAudioNote);
+$("#audio-note-modal")?.addEventListener("click", (e) => {
+  if (e.target.id === "audio-note-modal") closeAudioNote();
+});
+$("#btn-record-audio-note")?.addEventListener("click", () => {
+  if (audioNoteRecorder?.state === "recording") { audioNoteRecorder.stop(); return; }
+  if (!audioNoteStream) { toast("O microfone ainda não abriu.", true); return; }
+  const mime = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"]
+    .find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+  audioNoteChunks = []; audioNoteBlob = null;
+  audioNoteRecorder = new MediaRecorder(audioNoteStream,
+    mime ? { mimeType: mime, audioBitsPerSecond: 64_000 } : undefined);
+  audioNoteRecorder.ondataavailable = (e) => { if (e.data.size) audioNoteChunks.push(e.data); };
+  audioNoteRecorder.onstop = () => {
+    clearInterval(audioNoteTimerId);
+    audioNoteDuration = Math.max(1, Math.round((Date.now() - audioNoteStartedAt) / 1000));
+    const type = (audioNoteRecorder.mimeType || mime || "audio/webm").split(";")[0];
+    audioNoteBlob = new Blob(audioNoteChunks, { type });
+    stopAudioNoteStream();
+    const preview = $("#audio-note-preview");
+    preview.src = URL.createObjectURL(audioNoteBlob);
+    preview.hidden = false;
+    $("#audio-note-dot").classList.remove("recording");
+    $("#btn-record-audio-note").hidden = true;
+    $("#btn-send-audio-note").hidden = false;
+    $("#audio-note-status").textContent = "Ouviu e ficou bom? Envia ou cancela e grava outro.";
+  };
+  audioNoteRecorder.start(250);
+  audioNoteStartedAt = Date.now();
+  $("#audio-note-dot").classList.add("recording");
+  $("#audio-note-timer").textContent = "0:00";
+  audioNoteTimerId = setInterval(() => {
+    const secs = Math.floor((Date.now() - audioNoteStartedAt) / 1000);
+    $("#audio-note-timer").textContent = fmtClock(secs);
+    if (secs >= 300 && audioNoteRecorder?.state === "recording") audioNoteRecorder.stop();
+  }, 250);
+  $("#btn-record-audio-note").textContent = "■ Parar";
+  $("#audio-note-status").textContent = "Gravando… toca em Parar quando terminar.";
+});
+$("#btn-send-audio-note")?.addEventListener("click", async () => {
+  if (!audioNoteBlob) return;
+  const btn = $("#btn-send-audio-note");
+  btn.disabled = true; btn.textContent = "Enviando…";
+  try {
+    const ext = chatMediaExt({ name: "", type: audioNoteBlob.type });
+    const file = new File([audioNoteBlob], `audio.${ext}`, { type: audioNoteBlob.type });
+    if (mode === "demo") {
+      addMessage({ from: "me", type: "audio", mediaUrl: URL.createObjectURL(file), duration: audioNoteDuration });
+      closeAudioNote(); maybeReply(); return;
+    }
+    if (!(await ensureChatReady())) return;
+    const url = await uploadChatMedia(file, "audios");
+    // body guarda a duração (s): o player mostra sem depender do arquivo.
+    await insertChatMessage({ kind: "audio", media_url: url, body: String(audioNoteDuration || 1) });
+    closeAudioNote();
+  } catch (err) {
+    toast(friendlyError(err, "Não consegui enviar o áudio. Se o banco ainda não foi atualizado (migration-009), avisa o Vitor."), true);
   } finally {
     btn.disabled = false; btn.textContent = "Enviar";
   }
