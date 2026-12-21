@@ -86,8 +86,13 @@ jobs:
           gradle-version: "9.8.2" # mesma versão do gradle-wrapper.properties
 
       - name: Gerar o Gradle wrapper (o jar não é commitado)
-        working-directory: android
-        run: gradle wrapper --gradle-version 9.8.2 --distribution-type all
+        run: |
+          mkdir -p "$RUNNER_TEMP/wrapper-gen"
+          cd "$RUNNER_TEMP/wrapper-gen"
+          gradle wrapper --gradle-version 9.8.2 --distribution-type all
+          cp -r gradle/wrapper "$GITHUB_WORKSPACE/android/gradle/"
+          cp gradlew gradlew.bat "$GITHUB_WORKSPACE/android/"
+          chmod +x "$GITHUB_WORKSPACE/android/gradlew"
 
       - name: Preparar keystore de release (se os secrets existirem)
         if: env.TEM_KEYSTORE == 'true'
