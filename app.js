@@ -148,16 +148,23 @@ function friendlyError(err, fallback) {
 const CENTER = { lat: -3.7319, lng: -38.5267 }; // Fortaleza (ponto de partida do mapa/demo)
 const now = Date.now();
 const basePeople = [
-  { id: "maria", name: "Maria Clara", code: "maria#1234", status: "mutual", sharing: true,
+  { id: "maria", name: "Maria Clara", code: "maria#1234", email: "maria@exemplo.com", status: "mutual", sharing: true,
     lat: CENTER.lat + 0.008, lng: CENTER.lng + 0.006, lastSeen: now - 20_000 },
-  { id: "joao", name: "João Pedro", code: "joao#7788", status: "mutual", sharing: true,
+  { id: "joao", name: "João Pedro", code: "joao#7788", email: "joao@exemplo.com", status: "mutual", sharing: true,
     lat: CENTER.lat - 0.012, lng: CENTER.lng + 0.014, lastSeen: now - 90_000 },
-  { id: "ana", name: "Ana Beatriz", code: "ana#2049", status: "mutual", sharing: true,
+  { id: "ana", name: "Ana Beatriz", code: "ana#2049", email: "ana@exemplo.com", status: "mutual", sharing: true,
     lat: CENTER.lat + 0.02, lng: CENTER.lng - 0.01, lastSeen: now - 5 * 60_000 },
-  { id: "lucas", name: "Lucas", code: "lucas#5510", status: "pending_out",
+  { id: "lucas", name: "Lucas", code: "lucas#5510", email: "lucas@exemplo.com", status: "pending_out",
     lat: null, lng: null, lastSeen: null },
-  { id: "rafa", name: "Rafaela", code: "rafa#9032", status: "pending_in",
+  { id: "rafa", name: "Rafaela", code: "rafa#9032", email: "rafa@exemplo.com", status: "pending_in",
     lat: null, lng: null, lastSeen: null },
+];
+// Perfis que existem no "banco" demo mas ainda não são amigos: servem
+// para testar a busca por nome/código/e-mail sem servidor.
+const demoDirectory = [
+  { id: "bia", name: "Beatriz Lima", code: "bia#3141", email: "bia@exemplo.com", emoji: "🦋" },
+  { id: "carlos", name: "Carlos Eduardo", code: "carlos#2718", email: "carlos@exemplo.com", emoji: "⚽" },
+  { id: "mariana", name: "Mariana Souza", code: "mari#1618", email: "mari@exemplo.com", emoji: "🌻" },
 ];
 // Amigos adicionados em sessões anteriores voltam como mútuos (modo demo).
 const savedAdded = loadJSON("bc_added_friends", []);
@@ -1018,6 +1025,8 @@ function renderPeople() {
   renderMapPersonCard();
   renderEmojiContacts();
   renderChatMembers();
+  // Mantém os botões da busca em dia (aceitar/remover/pedido novo).
+  renderFriendSearchResults();
 }
 function renderChatMembers() {
   const el = $("#chat-members");
@@ -1363,55 +1372,192 @@ function makeMutualDemo(person) {
   setTimeout(() => simulateIncoming(person, "oii, entrei! já tô te vendo no mapa 📍"), 2500);
 }
 
-$("#add-friend-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const raw = $("#add-friend-input").value.trim();
-  if (!raw) return;
-  if (mode === "real") { await addFriendByCode(raw); return; }
-  const name = raw.split("#")[0].replace(/^\w/, (c) => c.toUpperCase());
-  if (state.people.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
-    toast(`${name} já está na sua lista.`, true); return;
-  }
-  const person = {
-    id: "u" + Date.now().toString(36), name,
-    code: raw.includes("#") ? raw.toLowerCase() : `${name.toLowerCase().replace(/\s+/g, "")}#${Math.floor(1000 + Math.random() * 9000)}`,
-    status: "pending_out", lat: null, lng: null, lastSeen: null,
-  };
-  person.color = pickColor(person.id);
-  state.people.push(person);
-  $("#add-friend-input").value = "";
-  renderPeople();
-  // Aceite simulado: na versão real, a outra pessoa aceita no aparelho dela.
-  setTimeout(() => makeMutualDemo(person), 4000 + Math.random() * 3000);
+// ---------- Adicionar amigo: busca por nome, código ou e-mail ----------
+// Um campo só. Nome/código consultam `profiles` (leitura autenticada já
+// permitida pela RLS). E-mail NÃO é consultável em massa: vai pela RPC
+// buscar_perfil_por_email (migration-007), que devolve só o perfil de
+// quem tem exatamente aquele e-mail, sem expor e-mail de ninguém.
+let friendSearchResults = []; // [{ id, name, code, color, emoji, avatarUrl }]
+let friendSearchBusy = false;
+
+const isEmailLike = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+// Escapa curingas do ilike para a busca ser literal.
+const escapeIlike = (s) => s.replace(/[\\%_]/g, (c) => "\\" + c);
+const profileToSearchResult = (p) => ({
+  id: p.id,
+  name: p.display_name || "Amigo",
+  code: p.invite_code || p.code || "",
+  color: p.avatar_color || p.color || pickColor(p.id),
+  emoji: p.emoji ?? p.avatar_emoji ?? null,
+  avatarUrl: p.avatar_url || null,
 });
 
-async function addFriendByCode(raw) {
-  const code = raw.toLowerCase().replace(/\s+/g, "");
-  try {
-    const { data: target, error: lookupError } = await sb
-      .from("profiles").select("id, display_name, invite_code")
-      .eq("invite_code", code).maybeSingle();
-    if (lookupError) throw lookupError;
-    if (!target) { toast("Não achei ninguém com esse código. Confere se digitou certinho (ex.: maria#1234).", true); return; }
-    if (target.id === state.user.id) { toast("Esse código é o seu! Manda ele para um amigo 😄", true); return; }
-    const existing = state.people.find((p) => p.id === target.id);
-    if (existing?.status === "mutual") { toast(`${target.display_name} já é seu amigo mútuo.`); return; }
-    if (existing?.status === "pending_out") { toast("Convite já enviado — aguardando aceite."); return; }
-    if (existing?.status === "pending_in") {
-      toast(`${target.display_name} já te convidou: aceita o pedido aqui na lista!`);
-      return;
+function setFriendSearchStatus(text) {
+  const el = $("#friend-search-status");
+  if (!el) return;
+  el.textContent = text || "";
+  el.hidden = !text;
+}
+
+function renderFriendSearchResults() {
+  const box = $("#friend-search-results");
+  if (!box) return;
+  box.innerHTML = friendSearchResults.map((r) => {
+    const existing = personById(r.id);
+    const isMe = mode === "real" ? r.id === state.user?.id : r.id === "me";
+    let action;
+    if (isMe) action = '<span class="pill">Você</span>';
+    else if (existing?.status === "mutual") action = '<span class="pill mutual">Já é amigo</span>';
+    else if (existing?.status === "pending_out") action = '<span class="pill">Pedido enviado</span>';
+    else if (existing?.status === "pending_in") {
+      action = `<button class="primary" type="button" data-search-accept="${esc(r.id)}">Aceitar</button>`;
+    } else {
+      action = `<button class="primary" type="button" data-search-add="${esc(r.id)}">Adicionar</button>`;
     }
+    return `<li>
+      ${avatarHtml(r)}
+      <span class="person-info"><strong>${esc(r.name)}</strong>
+        <span class="muted small">${esc(r.code)}</span></span>
+      ${action}
+    </li>`;
+  }).join("");
+  $$("#friend-search-results [data-search-add]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const target = friendSearchResults.find((r) => r.id === btn.dataset.searchAdd);
+      if (target) sendFriendRequest(target);
+    }));
+  $$("#friend-search-results [data-search-accept]").forEach((btn) =>
+    btn.addEventListener("click", () => acceptFriend(btn.dataset.searchAccept)));
+}
+
+async function searchFriends(raw) {
+  const term = raw.trim();
+  if (!term || friendSearchBusy) return;
+  if (!isEmailLike(term) && term.replace(/\s+/g, "").length < 2) {
+    toast("Digita pelo menos 2 letras do nome, o código completo ou o e-mail.", true);
+    return;
+  }
+  friendSearchBusy = true;
+  const btn = $("#btn-search-friend");
+  if (btn) { btn.disabled = true; btn.textContent = "Buscando…"; }
+  setFriendSearchStatus("");
+  try {
+    friendSearchResults = mode === "real"
+      ? await searchFriendsReal(term)
+      : searchFriendsDemo(term);
+    renderFriendSearchResults();
+    if (!friendSearchResults.length) {
+      setFriendSearchStatus(isEmailLike(term)
+        ? "Ninguém com esse e-mail por aqui. Confere se é o e-mail que a pessoa usou pra criar a conta."
+        : "Não achei ninguém assim. Confere o nome ou código — ou busca pelo e-mail da pessoa.");
+    }
+  } catch (err) {
+    friendSearchResults = [];
+    renderFriendSearchResults();
+    toast(friendlyError(err, "Não consegui buscar agora. Tenta de novo?"), true);
+  } finally {
+    friendSearchBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = "Buscar"; }
+  }
+}
+
+async function searchFriendsReal(term) {
+  if (isEmailLike(term)) {
+    // E-mail exato via RPC (security definer). Se a migration-007 ainda
+    // não rodou, avisa sem quebrar a busca por nome/código.
+    const { data, error } = await sb.rpc("buscar_perfil_por_email", { p_email: term });
+    if (error) {
+      console.error(error);
+      setFriendSearchStatus("A busca por e-mail ainda não está ativa no servidor. Busca pelo nome ou pelo código (ex.: maria#1234) que funciona.");
+      return [];
+    }
+    return (data || []).map(profileToSearchResult);
+  }
+  // Nome (parcial) ou código: duas consultas ilike e junta sem repetir.
+  // Código completo (nome#1234) também cai aqui e vem primeiro.
+  const like = `%${escapeIlike(term)}%`;
+  const codeLike = `%${escapeIlike(term.toLowerCase().replace(/\s+/g, ""))}%`;
+  const fields = "id, display_name, invite_code, avatar_color, emoji, avatar_url";
+  let [byName, byCode] = await Promise.all([
+    sb.from("profiles").select(fields).ilike("display_name", like).limit(10),
+    sb.from("profiles").select(fields).ilike("invite_code", codeLike).limit(10),
+  ]);
+  if (byName.error || byCode.error) { // banco antigo, sem emoji/foto
+    const basic = "id, display_name, invite_code, avatar_color";
+    [byName, byCode] = await Promise.all([
+      sb.from("profiles").select(basic).ilike("display_name", like).limit(10),
+      sb.from("profiles").select(basic).ilike("invite_code", codeLike).limit(10),
+    ]);
+  }
+  if (byName.error) throw byName.error;
+  if (byCode.error) throw byCode.error;
+  const seen = new Map();
+  for (const p of [...(byCode.data || []), ...(byName.data || [])]) {
+    if (!seen.has(p.id)) seen.set(p.id, profileToSearchResult(p));
+  }
+  const exact = term.toLowerCase().replace(/\s+/g, "");
+  return [...seen.values()]
+    .sort((a, b) =>
+      (b.code.toLowerCase() === exact) - (a.code.toLowerCase() === exact) ||
+      a.name.localeCompare(b.name, "pt-BR"))
+    .slice(0, 10);
+}
+
+function searchFriendsDemo(term) {
+  const q = term.toLowerCase();
+  const me = { id: "me", name: state.me.name || "Você", code: $("#my-code")?.textContent || "vitor#2026",
+    email: "voce@exemplo.com", emoji: state.myEmoji, avatarUrl: state.myAvatarUrl,
+    color: pickColor("me") };
+  const everyone = [me, ...state.people, ...demoDirectory
+    .filter((d) => !state.people.some((p) => p.id === d.id))];
+  const matches = isEmailLike(term)
+    ? everyone.filter((p) => (p.email || "").toLowerCase() === q)
+    : everyone.filter((p) =>
+        p.name.toLowerCase().includes(q) ||
+        (p.code || "").toLowerCase().includes(q.replace(/\s+/g, "")));
+  return matches.slice(0, 10).map((p) => ({
+    id: p.id, name: p.name, code: p.code || "", email: p.email || null,
+    color: p.color || pickColor(p.id), emoji: p.emoji || null,
+    avatarUrl: p.avatarUrl || null,
+  }));
+}
+
+async function sendFriendRequest(target) {
+  const existing = personById(target.id);
+  if (existing?.status === "mutual") { toast(`${target.name} já é seu amigo mútuo.`); return; }
+  if (existing?.status === "pending_out") { toast("Pedido já enviado — aguardando aceite."); return; }
+  if (existing?.status === "pending_in") { await acceptFriend(target.id); return; }
+  if (mode === "demo") {
+    const person = {
+      id: target.id, name: target.name, code: target.code, email: target.email || null,
+      emoji: target.emoji || null, avatarUrl: target.avatarUrl || null,
+      color: target.color || pickColor(target.id),
+      status: "pending_out", lat: null, lng: null, lastSeen: null,
+    };
+    state.people.push(person);
+    toast(`Pedido enviado para ${target.name}. A localização só aparece depois do aceite.`);
+    renderPeople(); renderFriendSearchResults();
+    // Aceite simulado: na versão real, a outra pessoa aceita no aparelho dela.
+    setTimeout(() => makeMutualDemo(person), 4000 + Math.random() * 3000);
+    return;
+  }
+  try {
     const { error } = await sb.from("friendships").insert({
       requester_id: state.user.id, addressee_id: target.id, status: "pending",
     });
     if (error) throw error;
-    $("#add-friend-input").value = "";
-    toast(`Convite enviado para ${target.display_name}. A localização só aparece depois do aceite.`);
-    await loadSocialData();
+    toast(`Pedido enviado para ${target.name}. A localização só aparece depois do aceite.`);
+    await loadSocialData(); // renderPeople atualiza o estado do resultado
+    renderFriendSearchResults();
   } catch (err) {
-    toast(friendlyError(err, "Não consegui enviar o convite agora. Tenta de novo?"), true);
+    toast(friendlyError(err, "Não consegui enviar o pedido agora. Tenta de novo?"), true);
   }
 }
+
+$("#add-friend-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await searchFriends($("#add-friend-input").value);
+});
 
 // ---------- Chat ----------
 function addMessage(msg, { persistDemo = true } = {}) {

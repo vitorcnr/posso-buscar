@@ -438,6 +438,9 @@ input[type="text"]:focus {
   border-color: color-mix(in srgb, var(--primary) 45%, transparent);
 }
 .list .primary { min-height: 44px; padding: 10px 18px; }
+.friend-search-results { margin-top: var(--space-3); }
+.friend-search-results:empty { margin-top: 0; }
+.friend-search-results li { background: var(--surface-2); box-shadow: none; }
 
 /* ============================================================
    8. CHAT GERAL
