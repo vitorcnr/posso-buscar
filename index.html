@@ -177,18 +177,39 @@
           <div class="row between">
             <strong>Figurinhas</strong>
             <label class="upload-btn">
-              ＋ Minhas figurinhas
-              <input id="sticker-upload" type="file" accept="image/webp,image/png,image/jpeg" multiple hidden>
+              ＋ Importar pack
+              <input id="sticker-upload" type="file" accept="image/webp,image/png,image/jpeg,image/gif" multiple hidden>
             </label>
           </div>
-          <p class="muted small">Salvas neste aparelho.<span id="sticker-local-note" hidden> Ainda não sincronizam.</span></p>
+          <div class="sticker-import-row">
+            <input id="sticker-pack-name" type="text" placeholder="Nome do pack (opcional)" maxlength="60" autocomplete="off">
+          </div>
+          <p class="muted small" id="sticker-sync-note">Suas figurinhas ficam salvas na sua conta e aparecem em qualquer aparelho. Para trazer do Telegram/WhatsApp, baixe/exporte os arquivos .webp/.png do pack e importe aqui.</p>
           <div id="sticker-grid"></div>
+        </div>
+
+        <div id="chat-attach-menu" class="chat-attach-menu" hidden>
+          <button type="button" id="btn-attach-media"><span aria-hidden="true">🖼️</span>Foto ou vídeo</button>
+          <button type="button" id="btn-video-note"><span aria-hidden="true">⭕</span>Vídeo bola</button>
+          <button type="button" id="btn-attach-stickers"><span aria-hidden="true">😄</span>Figurinhas</button>
+        </div>
+
+        <div id="chat-media-preview" class="chat-media-preview" hidden>
+          <div id="chat-media-preview-body" class="chat-media-preview-body"></div>
+          <input id="chat-media-caption" type="text" placeholder="Legenda (opcional)…" maxlength="500" autocomplete="off">
+          <div class="chat-media-preview-actions">
+            <button type="button" class="ghost" id="btn-cancel-media">Cancelar</button>
+            <button type="button" class="primary" id="btn-send-media">Enviar</button>
+          </div>
+          <p class="muted small chat-media-status" id="chat-media-status" aria-live="polite"></p>
         </div>
 
         <form id="chat-form" class="chat-bar">
           <button type="button" id="btn-stickers" aria-label="Abrir figurinhas" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="8.8" cy="10" r="1.15" fill="currentColor" stroke="none"/><circle cx="15.2" cy="10" r="1.15" fill="currentColor" stroke="none"/><path d="M8.2 14.2c.9 1.5 2.2 2.3 3.8 2.3s2.9-.8 3.8-2.3"/></svg></button>
+          <button type="button" id="btn-chat-plus" aria-label="Anexar foto, vídeo ou vídeo bola" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
           <input id="chat-input" type="text" placeholder="Mensagem…" autocomplete="off">
-          <button class="primary chat-send-btn" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10.2 13.8"/><path d="M21 3 14.8 21l-4.6-7.2L3 9.2 21 3Z"/></svg><span>Enviar</span></button>
+          <button class="primary chat-send-btn" type="submit" aria-label="Enviar mensagem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10.2 13.8"/><path d="M21 3 14.8 21l-4.6-7.2L3 9.2 21 3Z"/></svg><span>Enviar</span></button>
+          <input id="chat-media-input" type="file" accept="image/*,video/*" hidden>
         </form>
       </section>
 
@@ -307,6 +328,32 @@
         <p class="muted person-profile-status" id="person-profile-status"></p>
         <div id="person-profile-action"></div>
         <button class="ghost modal-main-btn" type="button" id="btn-close-person-profile">Fechar</button>
+      </div>
+    </div>
+
+    <!-- ============ POPUP: FOTO AMPLIADA ============ -->
+    <div id="media-viewer-modal" class="modal-backdrop" hidden>
+      <div class="modal-card media-viewer-card" role="dialog" aria-modal="true" aria-label="Foto ampliada">
+        <img id="media-viewer-img" alt="Foto enviada no chat">
+        <button class="ghost modal-main-btn" type="button" id="btn-close-media-viewer">Fechar</button>
+      </div>
+    </div>
+
+    <!-- ============ POPUP: VÍDEO BOLA ============ -->
+    <div id="video-note-modal" class="modal-backdrop" hidden>
+      <div class="modal-card video-note-card" role="dialog" aria-modal="true" aria-labelledby="video-note-title">
+        <h2 id="video-note-title">Vídeo bola</h2>
+        <div class="video-note-stage">
+          <video id="video-note-preview" playsinline muted hidden></video>
+          <p class="muted" id="video-note-placeholder">A câmera abre aqui, redondinha.</p>
+          <span class="video-note-timer" id="video-note-timer" hidden>0:00</span>
+        </div>
+        <p class="muted small" id="video-note-status" aria-live="polite">Até 60 segundos.</p>
+        <div class="video-note-actions">
+          <button class="ghost" type="button" id="btn-cancel-video-note">Cancelar</button>
+          <button class="primary" type="button" id="btn-record-video-note">● Gravar</button>
+          <button class="primary" type="button" id="btn-send-video-note" hidden>Enviar</button>
+        </div>
       </div>
     </div>
 

@@ -130,14 +130,30 @@ create table if not exists public.circle_members (
 create index if not exists circle_members_user_idx
   on public.circle_members (user_id);
 
--- Chat básico: só texto neste MVP (figurinhas sincronizadas ficam para depois).
+-- Chat geral estilo Telegram: texto, foto, vídeo, vídeo bola e figurinha
+-- (migration-008). body é o texto/legenda/emoji; media_url aponta para o
+-- bucket chat-media. Mensagens antigas são kind='text'.
 create table if not exists public.messages (
   id         uuid primary key default gen_random_uuid(),
   circle_id  uuid not null references public.circles (id) on delete cascade,
   sender_id  uuid not null references public.profiles (id) on delete cascade,
-  body       text not null check (char_length(btrim(body)) between 1 and 2000),
-  created_at timestamptz not null default now()
+  body       text,
+  kind       text not null default 'text'
+             check (kind in ('text', 'image', 'video', 'video_note', 'sticker')),
+  media_url  text,
+  created_at timestamptz not null default now(),
+  check (body is null or char_length(btrim(body)) between 1 and 2000),
+  check (
+    (kind = 'text' and body is not null)
+    or (kind in ('image', 'video', 'video_note') and media_url is not null)
+    or (kind = 'sticker' and (media_url is not null or body is not null))
+  )
 );
+-- Bancos antigos ganham as colunas novas sem perder mensagens:
+alter table public.messages
+  add column if not exists kind text not null default 'text',
+  add column if not exists media_url text;
+alter table public.messages alter column body drop not null;
 
 create index if not exists messages_circle_created_idx
   on public.messages (circle_id, created_at desc);
@@ -965,6 +981,96 @@ create policy "avatars_delete_own"
     and (storage.foldername(name))[1] = auth.uid()::text
   );
 
+-- ----------------------------------------------------------------------------
+-- Mídia do chat + figurinhas da conta — ver migration-008.sql
+-- Bucket público chat-media (25 MB, image/* e video/*), escrita só do
+-- dono na própria pasta; tabela stickers só do dono.
+-- ----------------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'chat-media', 'chat-media', true, 26214400,
+  array[
+    'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+    'video/mp4', 'video/webm', 'video/quicktime'
+  ]
+)
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "chat_media_select_public" on storage.objects;
+create policy "chat_media_select_public"
+  on storage.objects for select
+  to public
+  using (bucket_id = 'chat-media');
+
+drop policy if exists "chat_media_insert_own" on storage.objects;
+create policy "chat_media_insert_own"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'chat-media'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "chat_media_update_own" on storage.objects;
+create policy "chat_media_update_own"
+  on storage.objects for update
+  to authenticated
+  using (
+    bucket_id = 'chat-media'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'chat-media'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "chat_media_delete_own" on storage.objects;
+create policy "chat_media_delete_own"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'chat-media'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+create table if not exists public.stickers (
+  id         uuid primary key default gen_random_uuid(),
+  owner_id   uuid not null references public.profiles (id) on delete cascade,
+  url        text not null check (char_length(url) between 1 and 1000),
+  pack_name  text check (pack_name is null or char_length(btrim(pack_name)) between 1 and 60),
+  created_at timestamptz not null default now(),
+  unique (owner_id, url)
+);
+
+create index if not exists stickers_owner_created_idx
+  on public.stickers (owner_id, created_at desc);
+
+alter table public.stickers enable row level security;
+
+drop policy if exists "stickers_select_own" on public.stickers;
+create policy "stickers_select_own"
+  on public.stickers for select
+  to authenticated
+  using (owner_id = auth.uid());
+
+drop policy if exists "stickers_insert_own" on public.stickers;
+create policy "stickers_insert_own"
+  on public.stickers for insert
+  to authenticated
+  with check (owner_id = auth.uid());
+
+drop policy if exists "stickers_delete_own" on public.stickers;
+create policy "stickers_delete_own"
+  on public.stickers for delete
+  to authenticated
+  using (owner_id = auth.uid());
+
+revoke all on public.stickers from anon;
+grant select, insert, delete on public.stickers to authenticated;
+
 -- Fim. Próximo passo: SETUP.md (Auth → URL Configuration, config.js e a
 -- Edge Function pedir-atualizacao com os segredos VAPID).
 -- Banco já existente? Rode as migrations que faltarem, em ordem:
@@ -972,4 +1078,5 @@ create policy "avatars_delete_own"
 -- (chat geral único), supabase/migration-004.sql (notificações),
 -- supabase/migration-005.sql (foto de perfil),
 -- supabase/migration-006.sql (estado "já tem senha" no perfil) e
--- supabase/migration-007.sql (adicionar amigo por e-mail).
+-- supabase/migration-007.sql (adicionar amigo por e-mail) e
+-- supabase/migration-008.sql (mídia do chat + figurinhas da conta).
