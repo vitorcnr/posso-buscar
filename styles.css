@@ -1350,3 +1350,31 @@ img.brand-mark {
   font-size: var(--text-sm);
   margin-top: var(--space-2);
 }
+
+/* ============================================================
+   22. TECLADO SEM ZOOM + CARD DE PENDENTES CABENDO
+   ============================================================ */
+/* iOS dá zoom automático ao focar campo com fonte < 16px.
+   Trava explícita em 16px em todo campo de texto (busca de
+   Pessoas, chat, login, senha, nome), sem mudar o visual. */
+input[type="text"], input[type="email"], input[type="password"],
+input[type="search"], textarea, select {
+  font-size: 16px;
+}
+
+/* Card de pessoa (Pendentes/Amigos mútuos): código + status
+   quebram linha dentro da caixa em vez de vazar; selo curto
+   "Pendente" e ações descem de linha se não couberem. */
+.list .person-info .small {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.list .person-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: var(--space-2);
+}
+.list .pill { flex: none; }

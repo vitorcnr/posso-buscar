@@ -285,7 +285,22 @@ const CONTACT_EMOJIS = AVATAR_EMOJI_SECTIONS.flatMap((section) => section.emojis
 // ---------- Navegação ----------
 const TITLES = { mapa: "POSSO BUSCAR", chat: "POSSO CONVERSAR", perfil: "Perfil", pessoas: "Pessoas" };
 $$(".tab").forEach((tab) => tab.addEventListener("click", () => showScreen(tab.dataset.screen)));
+// Fecha o teclado tirando o foco do campo (toque fora, troca de aba, busca).
+function dismissKeyboard() {
+  const el = document.activeElement;
+  if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT")) el.blur();
+}
+// Toque fora do campo baixa o teclado, sem bloquear botões/resultados.
+// Exceção: compositor do chat (enviar/figurinhas mantêm o teclado).
+document.addEventListener("pointerdown", (e) => {
+  const el = document.activeElement;
+  if (!el || !(el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT")) return;
+  if (e.target === el || el.contains(e.target)) return;
+  if (el.id === "chat-input" && e.target.closest(".chat-bar")) return;
+  el.blur();
+}, true);
 function showScreen(name) {
+  dismissKeyboard();
   state.activeScreen = name;
   $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.screen === name));
   $$(".screen").forEach((s) => s.classList.toggle("active", s.id === `screen-${name}`));
@@ -1111,16 +1126,16 @@ function personRow(p, extra, opts = {}) {
     const dist = myCoordsKnown() ? `${fmtDistance(haversineKm(state.me, p))} · ` : "";
     seen = `${dist}${freshnessText(p)}`;
   } else if (p.status === "mutual") {
-    seen = "Não está compartilhando a localização agora";
+    seen = "Sem compartilhar agora";
   } else if (p.status === "pending_out") {
-    seen = "Convite enviado — aguardando aceite";
+    seen = "Aguardando aceite";
   } else {
     seen = "Quer te adicionar";
   }
   // Sem selo "Mútuo": se a localização aparece, já é mútuo.
   const pill = p.status === "mutual"
     ? ""
-    : '<span class="pill">Pendente · sem localização</span>';
+    : '<span class="pill">Pendente</span>';
   const online = p.status === "mutual" && canSeeLocation(p) && !isStale(p);
   return `<li>
     <button type="button" class="person-main" data-focus="${p.id}" aria-label="Ver onde ${esc(p.name)} está">
@@ -1155,7 +1170,7 @@ function renderPeople() {
     .map((p) => personRow(p, p.status === "pending_in"
       ? `<span class="person-actions"><button class="primary" data-accept="${p.id}">Aceitar</button>` +
         `<button class="ghost danger" data-decline="${p.id}">Recusar</button></span>`
-      : `<span class="person-actions"><span class="pill">Pendente · sem localização</span>` +
+      : `<span class="person-actions"><span class="pill">Pendente</span>` +
         `<button class="ghost danger" data-decline="${p.id}">Cancelar</button></span>`,
       { showCode: true }))
     .join("") || '<li class="muted small">Nenhum convite pendente.</li>';
@@ -1798,7 +1813,9 @@ document.addEventListener("keydown", (e) => {
 
 $("#add-friend-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  await searchFriends($("#add-friend-input").value);
+  const term = $("#add-friend-input").value;
+  dismissKeyboard(); // mostra os resultados sem o teclado por cima
+  await searchFriends(term);
 });
 
 // ---------- Chat ----------
