@@ -89,6 +89,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/wrapper-gen"
           cd "$RUNNER_TEMP/wrapper-gen"
+          touch settings.gradle
           gradle wrapper --gradle-version 9.8.2 --distribution-type all
           cp -r gradle/wrapper "$GITHUB_WORKSPACE/android/gradle/"
           cp gradlew gradlew.bat "$GITHUB_WORKSPACE/android/"
