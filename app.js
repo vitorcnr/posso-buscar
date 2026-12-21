@@ -4,7 +4,7 @@
  *
  *   MODO DEMO  (config.js vazio): amigos/mensagens simulados neste aparelho,
  *              igual ao protótipo original. Serve para mostrar a ideia.
- *   MODO REAL  (config.js preenchido): Supabase Auth (sessão persistente; link mágico e senha opcional) +
+ *   MODO REAL  (config.js preenchido): Supabase Auth (sessão persistente; link mágico no primeiro acesso e senha obrigatória logo em seguida) +
  *              Postgres com RLS + Realtime. Localização e chat de verdade
  *              entre amigos. Veja SETUP.md e supabase/schema.sql.
  *
@@ -134,7 +134,7 @@ function toast(text, isError = false) {
 function friendlyError(err, fallback) {
   console.error(err);
   const msg = String(err?.message || err || "");
-  if (/invalid login credentials/i.test(msg)) return "E-mail ou senha não conferem. Se você ainda não criou uma senha no Perfil, entra pelo link/código do e-mail desta vez e cria a senha lá dentro.";
+  if (/invalid login credentials/i.test(msg)) return "E-mail ou senha não conferem. Se ainda não definiu sua senha, entra pelo link/código do e-mail desta vez e cria a senha logo em seguida.";
   if (/email not confirmed/i.test(msg)) return "Seu e-mail ainda não foi confirmado. Entra pelo link/código que chegou no e-mail e tenta de novo.";
   if (/password should be at least|weak password|password.*too short/i.test(msg)) return "Essa senha é curta/fraca demais. Escolhe uma com pelo menos 8 caracteres.";
   if (/same password|different from the old/i.test(msg)) return "Essa já é sua senha atual. Escolhe uma diferente para trocar.";
@@ -1581,6 +1581,9 @@ let watchId = null;
 let lastSentAt = 0;
 let lastSentCoords = null;
 let enteringForUserId = null;
+let passwordGateForUserId = null;
+let appEnteredForUserId = null;
+let appEntryPromise = null;
 let reloadTimer = null;
 
 function captureInviteToken() {
@@ -1627,7 +1630,7 @@ async function initRealMode() {
   // chave própria fazem o login sobreviver ao fechar/reabrir o app neste
   // aparelho (o PWA instalado e o navegador têm storages separados no
   // iOS — por isso abrir o link no navegador pede login mesmo já estando
-  // logado no app instalado; a senha opcional resolve esse caso).
+  // logado no app instalado; a senha criada no primeiro acesso resolve esse caso).
   migrateLegacyAuthStorage();
   sb = window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey, {
     auth: {
@@ -1660,19 +1663,31 @@ async function handleSession(session) {
   }
   if (!session?.user) {
     sessionPasswordUserId = null;
+    passwordGateForUserId = null;
+    appEnteredForUserId = null;
+    appEntryPromise = null;
     renderRememberedAccount();
     setAuthMode(rememberedAccount() ? "returning" : "new");
     state.user = null; state.profile = null; enteringForUserId = null;
     stopWatchingLocation();
     setAppVisible(false);
     $("#profile-screen").hidden = true;
+    $("#password-required-screen").hidden = true;
     $("#auth-screen").hidden = false;
     $("#screen-title").textContent = "Entrar";
+    $("#screen-title").classList.remove("brand-title");
+    $("#screen-subtitle").hidden = true;
     return;
   }
   if (enteringForUserId === session.user.id && state.profile) {
     syncHasPasswordToProfile();
     if ($("#password-change-form")?.hidden) renderPasswordCard(false);
+    // updateUser pode disparar um evento de auth antes de o formulário
+    // obrigatório terminar: se a senha já foi salva, libera o app uma
+    // única vez; se ainda falta, mantém a trava na frente.
+    if (passwordGateForUserId === session.user.id) {
+      await continueAfterProfile();
+    }
     return;
   }
   enteringForUserId = session.user.id;
@@ -1685,8 +1700,11 @@ async function handleSession(session) {
     $("#auth-screen").hidden = true;
     if (!profile) {
       setAppVisible(false);
+      $("#password-required-screen").hidden = true;
       $("#profile-screen").hidden = false;
       $("#screen-title").textContent = "Seu perfil";
+      $("#screen-title").classList.remove("brand-title");
+      $("#screen-subtitle").hidden = true;
       const guess = session.user.user_metadata?.full_name || "";
       if (guess) $("#profile-name").value = guess;
       $("#profile-name").focus();
@@ -1696,7 +1714,7 @@ async function handleSession(session) {
     syncHasPasswordToProfile();
     rememberAccount({ name: profile.display_name, code: profile.invite_code, email: session.user.email });
     $("#profile-screen").hidden = true;
-    await enterApp();
+    await continueAfterProfile();
   } catch (err) {
     enteringForUserId = null;
     toast(friendlyError(err, "Não consegui carregar sua conta. Recarrega a página?"), true);
@@ -2135,7 +2153,10 @@ $("#auth-otp-submit").addEventListener("click", () => {
   sendMagicLink(email, $("#auth-otp-submit"));
 });
 
-// Senha opcional: quem criou uma no Perfil volta sem esperar e-mail.
+// Senha obrigatória no primeiro acesso: quem entrou pelo link/código
+// do e-mail define a senha antes de o app liberar, para depois entrar
+// no app da tela inicial sem voltar ao loop de pedir link. No Perfil
+// fica só a troca de senha.
 // O código de amigo (nome#1234) é público e NUNCA é credencial.
 // Depois de criada, o formulário some da frente. O estado "já tem
 // senha" mora no PERFIL (profiles.has_password, migration-006), para
@@ -2215,6 +2236,140 @@ function syncHasPasswordToProfile() {
     void persistHasPassword(state.user.id);
   }
 }
+// Trava do primeiro acesso: com perfil criado, mas sem nenhuma
+// evidência de senha (profiles.has_password, sessão amr=password ou
+// flag local), o app não libera até a pessoa definir a senha. Quem já
+// tinha senha antes da migration-006 e está sem evidência pode ser
+// pedido a definir de novo uma vez; se escolher a mesma, o envio
+// reconhece e libera (ver formulário abaixo).
+function needsPasswordSetup() {
+  return mode === "real" && Boolean(state.user && state.profile) &&
+    !userHasPassword();
+}
+function showPasswordGate() {
+  if (!state.user) return;
+  const alreadyVisible = passwordGateForUserId === state.user.id &&
+    !$("#password-required-screen").hidden;
+  passwordGateForUserId = state.user.id;
+  setAppVisible(false);
+  $("#auth-screen").hidden = true;
+  $("#profile-screen").hidden = true;
+  $("#password-required-screen").hidden = false;
+  $("#password-required-email").value = state.user.email || "";
+  $("#screen-title").textContent = "Crie sua senha";
+  $("#screen-title").classList.remove("brand-title");
+  $("#screen-subtitle").hidden = true;
+  // Evento de auth/refresh de token não pode roubar o foco de quem
+  // já está digitando a senha.
+  if (!alreadyVisible) $("#required-password").focus();
+}
+function hidePasswordGate() {
+  passwordGateForUserId = null;
+  $("#password-required-screen").hidden = true;
+  $("#required-password").value = "";
+  $("#required-password-confirm").value = "";
+  $("#password-required-status").textContent = "";
+  $("#required-password").type = "password";
+  $("#required-password-confirm").type = "password";
+  const toggle = $("#btn-toggle-required-password");
+  toggle.textContent = "Mostrar";
+  toggle.setAttribute("aria-pressed", "false");
+}
+// Entra no app uma única vez por usuário nesta página, mesmo se um
+// evento de auth e o formulário obrigatório chamarem ao mesmo tempo.
+// Convite pendente e popup de localização moram em enterApp(), então
+// continuam acontecendo depois que a senha é salva.
+async function enterAppOnce() {
+  const uid = state.user?.id;
+  if (!uid) return;
+  if (appEnteredForUserId === uid) return appEntryPromise;
+  appEnteredForUserId = uid;
+  appEntryPromise = (async () => {
+    hidePasswordGate();
+    await enterApp();
+  })();
+  try {
+    await appEntryPromise;
+  } catch (err) {
+    appEnteredForUserId = null;
+    throw err;
+  } finally {
+    appEntryPromise = null;
+  }
+}
+// Ponto único depois que o perfil existe: sincroniza evidências de
+// senha, mostra a trava se faltar senha ou libera o app.
+async function continueAfterProfile() {
+  syncHasPasswordToProfile();
+  if (needsPasswordSetup()) {
+    showPasswordGate();
+    return false;
+  }
+  await enterAppOnce();
+  return true;
+}
+$("#btn-toggle-required-password").addEventListener("click", () => {
+  const show = $("#required-password").type === "password";
+  $("#required-password").type = show ? "text" : "password";
+  $("#required-password-confirm").type = show ? "text" : "password";
+  const toggle = $("#btn-toggle-required-password");
+  toggle.textContent = show ? "Ocultar" : "Mostrar";
+  toggle.setAttribute("aria-pressed", String(show));
+  $("#required-password").focus();
+});
+$("#password-required-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (mode !== "real" || !state.user || !state.profile) return;
+  const password = $("#required-password").value;
+  const confirm = $("#required-password-confirm").value;
+  const status = $("#password-required-status");
+  if (password.length < 8) {
+    status.textContent = "A senha precisa de pelo menos 8 caracteres.";
+    return;
+  }
+  if (password !== confirm) {
+    status.textContent = "As duas senhas não são iguais. Confere e tenta de novo.";
+    return;
+  }
+  const btn = $("#password-required-submit");
+  btn.disabled = true;
+  status.textContent = "Salvando sua senha…";
+  let saved = false;
+  try {
+    const { error } = await sb.auth.updateUser({ password });
+    if (error) throw error;
+    saved = true;
+  } catch (err) {
+    // Quem já tinha senha antes da migration-006 pode cair aqui sem
+    // evidência no perfil. Se digitou a senha atual, ela existe:
+    // registra o estado e libera, sem prender a pessoa na trava.
+    if (/same password|different from the old/i.test(String(err?.message || err || ""))) {
+      saved = true;
+    } else {
+      status.textContent = friendlyError(err, "Não consegui salvar a senha. Tenta de novo em instantes.");
+    }
+  }
+  if (!saved) {
+    btn.disabled = false;
+    return;
+  }
+  sessionPasswordUserId = state.user.id;
+  await persistHasPassword(state.user.id, { force: true });
+  renderPasswordCard(false);
+  toast("Senha salva 🔑");
+  try {
+    await enterAppOnce();
+  } catch (err) {
+    // A senha já foi salva; se a entrada falhar, não volta para a trava.
+    toast(friendlyError(err, "Senha salva, mas não consegui abrir o app. Recarrega a página?"), true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+$("#btn-password-required-sign-out").addEventListener("click", () => {
+  void signOutCurrentDevice();
+});
+
 function renderPasswordCard(expanded = false) {
   const has = userHasPassword();
   $("#password-summary").textContent = has
@@ -2243,7 +2398,7 @@ $("#password-form").addEventListener("submit", async (e) => {
   if (!email) return;
   if (!password) {
     $("#auth-status").textContent =
-      "Digita sua senha — ou toca em “Receber link/código por e-mail” se você ainda não criou uma (dá para criar no Perfil depois de entrar).";
+      "Digita sua senha — ou toca em “Entrar pelo e-mail” se ainda não definiu uma; você cria a senha logo depois de entrar.";
     return;
   }
   const btn = $("#password-submit");
@@ -2329,7 +2484,7 @@ $("#profile-form").addEventListener("submit", async (e) => {
     rememberAccount({ name: profile.display_name, code: profile.invite_code, email: state.user?.email });
     $("#profile-screen").hidden = true;
     toast(`Bem-vindo(a), ${name}! Seu código é ${profile.invite_code}`);
-    await enterApp();
+    await continueAfterProfile();
   } catch (err) {
     $("#profile-status").textContent = friendlyError(err, "Não consegui criar o perfil. Tenta de novo?");
   } finally {
@@ -2351,12 +2506,17 @@ $("#btn-copy-invite").addEventListener("click", async () => {
 
 // Sair limpa a sessão deste aparelho, mas mantém nome/código/e-mail
 // lembrados para a tela de login já vir preenchida (sem senha, nunca).
-$("#btn-sign-out").addEventListener("click", async () => {
+// Também é a saída discreta da tela obrigatória de senha, para quem
+// entrou na conta errada pelo link do e-mail.
+async function signOutCurrentDevice() {
   if (!confirm("Sair da conta neste aparelho? Você continua logado nos outros e pode entrar de novo quando quiser.")) return;
   stopWatchingLocation();
   if (realtimeChannel) { await sb.removeChannel(realtimeChannel); realtimeChannel = null; }
   await sb.auth.signOut();
   location.reload();
+}
+$("#btn-sign-out").addEventListener("click", () => {
+  void signOutCurrentDevice();
 });
 
 // ---------- Simulação (só modo demo) ----------
