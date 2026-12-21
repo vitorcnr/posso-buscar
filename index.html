@@ -176,10 +176,14 @@
       <section id="screen-perfil" class="screen" aria-label="Perfil">
         <div class="card profile-card">
           <div class="row gap">
-            <button class="avatar avatar-btn" id="btn-my-emoji" type="button" aria-label="Escolher meu emoji">🙂</button>
+            <button class="avatar avatar-btn" id="btn-my-emoji" type="button" aria-label="Escolher meu avatar">🙂</button>
             <div class="person-info">
               <strong id="profile-my-name">Você</strong>
               <span class="muted small">Seu código: <strong id="profile-my-code">—</strong></span>
+              <span class="profile-avatar-actions">
+                <button class="ghost" type="button" id="btn-choose-photo-profile">Escolher foto</button>
+                <button class="ghost" type="button" id="btn-choose-emoji-profile">Emoji</button>
+              </span>
             </div>
           </div>
           
@@ -217,7 +221,7 @@
           <p class="muted small" id="notifications-status" aria-live="polite"></p>
         </div>
 
-        <h2 class="section-title">Emojis dos contatos</h2>
+        <h2 class="section-title">Avatar dos contatos</h2>
         <ul id="emoji-contacts" class="list"></ul>
 
         <div class="card" id="account-card" hidden>
@@ -270,12 +274,25 @@
       </div>
     </div>
 
-    <!-- ============ POPUP: ESCOLHER EMOJI ============ -->
+    <!-- ============ POPUP: ESCOLHER AVATAR (FOTO/EMOJI) ============ -->
     <div id="emoji-modal" class="modal-backdrop" hidden>
-      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="emoji-modal-title">
-        <h2 id="emoji-modal-title">Escolher emoji</h2>
+      <div class="modal-card avatar-modal-card" role="dialog" aria-modal="true" aria-labelledby="emoji-modal-title">
+        <h2 id="emoji-modal-title">Meu avatar</h2>
         <p class="muted small" id="emoji-modal-subtitle"></p>
-        <div id="emoji-grid" class="emoji-grid"></div>
+        <div id="avatar-photo-box" class="avatar-photo-box">
+          <div class="avatar avatar-preview" id="avatar-photo-preview">🙂</div>
+          <div class="avatar-photo-actions">
+            <button class="primary" type="button" id="btn-choose-photo">Escolher foto</button>
+            <button class="ghost danger" type="button" id="btn-remove-photo" hidden>Remover foto</button>
+          </div>
+          <p class="muted small avatar-privacy">A foto fica visível para quem tem perfil no app.</p>
+          <div id="avatar-photo-confirm" class="avatar-photo-confirm" hidden>
+            <button class="primary" type="button" id="btn-confirm-photo">Usar esta foto</button>
+            <button class="ghost" type="button" id="btn-cancel-photo">Cancelar</button>
+          </div>
+          <input id="avatar-photo-input" type="file" accept="image/*" hidden>
+        </div>
+        <div id="emoji-grid" class="emoji-sections" aria-label="Opções de emoji"></div>
         <div class="row gap wrap modal-actions">
           <button class="ghost danger" type="button" id="btn-clear-emoji">Remover emoji</button>
           <button class="ghost" type="button" id="btn-close-emoji">Fechar</button>

@@ -181,6 +181,7 @@ const state = {
   hasCenteredOnMe: false,
   selectedPersonId: null, // amigo focado no mapa (pin destacado)
   myEmoji: null,
+  myAvatarUrl: null,      // minha foto de perfil (vence meu emoji)
   contactEmojis: new Map(), // contactId -> emoji escolhido por mim
   emojiTargetId: null,    // "me" ou id do contato (popup de emoji)
 };
@@ -192,6 +193,7 @@ if (lastKnownCoords?.lat != null && lastKnownCoords?.lng != null) {
 if (mode === "demo") {
   const demoEmojis = loadJSON("bc_emojis", { me: null, contacts: {} });
   state.myEmoji = demoEmojis.me || null;
+  state.myAvatarUrl = loadJSON("bc_avatar_photo", null);
   state.contactEmojis = new Map(Object.entries(demoEmojis.contacts || {}));
   if (state.me.lat == null) { state.me.lat = CENTER.lat; state.me.lng = CENTER.lng; }
   state.people = basePeople.concat(savedAdded.map((p) => ({
@@ -220,14 +222,58 @@ const personById = (id) => state.people.find((p) => p.id === id);
 const canSeeLocation = (p) => p.status === "mutual" && p.lat != null;
 const iAmSharing = () => state.sharing.enabled && state.sharing.precision !== "pausada";
 const myCoordsKnown = () => state.me.lat != null && state.me.lng != null;
-// Emoji exibido: o que EU escolhi para o contato vence; senão o emoji que
-// a própria pessoa escolheu no perfil dela; senão as iniciais.
-const emojiFor = (person) =>
-  state.contactEmojis.get(person.id) || person.emoji || null;
-const avatarContent = (person) => emojiFor(person) || initials(person.name);
-const myAvatarContent = () => state.myEmoji || "📍";
-const CONTACT_EMOJIS = ["🦊","🐼","🦁","🐸","🦉","🐙","🦄","🐢","🦋","🐝","🌸","🌻",
-  "⭐","🔥","💜","💙","💚","🧡","🍓","🍕","🎧","⚽","🎮","📚","🚀","🌈","☀️","🌙","💎","🎈"];
+// Prioridade do avatar de um contato: emoji que EU escolhi para ele
+// vence; senão a foto de perfil dele; senão o emoji dele; senão iniciais.
+// Para mim mesmo: foto > meu emoji > iniciais.
+const chosenEmojiFor = (person) => state.contactEmojis.get(person?.id) || null;
+const emojiFor = (person) => chosenEmojiFor(person) || person?.emoji || null;
+function avatarVisual(person) {
+  const chosen = chosenEmojiFor(person);
+  if (chosen) return { kind: "emoji", value: chosen };
+  if (person?.avatarUrl) return { kind: "photo", value: person.avatarUrl };
+  if (person?.emoji) return { kind: "emoji", value: person.emoji };
+  return { kind: "initials", value: initials(person?.name) };
+}
+function myAvatarVisual() {
+  if (state.myAvatarUrl) return { kind: "photo", value: state.myAvatarUrl };
+  if (state.myEmoji) return { kind: "emoji", value: state.myEmoji };
+  return { kind: "initials", value: initials(state.me.name || "Você") };
+}
+function avatarInnerHtml(visual, alt = "") {
+  return visual.kind === "photo"
+    ? `<img class="avatar-img" src="${esc(visual.value)}" alt="${esc(alt)}" loading="lazy" decoding="async">`
+    : esc(visual.value);
+}
+function avatarHtml(person, extraClass = "") {
+  const visual = avatarVisual(person);
+  const classes = ["avatar", visual.kind === "emoji" ? "has-emoji" : "",
+    visual.kind === "photo" ? "has-photo" : "", extraClass].filter(Boolean).join(" ");
+  const style = visual.kind === "photo" ? "" : ` style="background:${esc(person.color || pickColor(person.id || person.name))}"`;
+  return `<span class="${classes}"${style}>${avatarInnerHtml(visual)}</span>`;
+}
+function myAvatarHtml(extraClass = "") {
+  const visual = myAvatarVisual();
+  const classes = ["avatar", visual.kind === "emoji" ? "has-emoji" : "",
+    visual.kind === "photo" ? "has-photo" : "", extraClass].filter(Boolean).join(" ");
+  const style = visual.kind === "photo" ? "" :
+    ` style="background:${pickColor(state.user?.id || state.me.name || "me")}"`;
+  return `<span class="${classes}"${style}>${avatarInnerHtml(visual)}</span>`;
+}
+function paintAvatarElement(el, visual, color) {
+  if (!el) return;
+  el.innerHTML = avatarInnerHtml(visual);
+  el.style.background = visual.kind === "photo" ? "transparent" : (color || "");
+  el.classList.toggle("has-emoji", visual.kind === "emoji");
+  el.classList.toggle("has-photo", visual.kind === "photo");
+}
+// Grade curada de avatares: carinhas/personagens, animais e coisas.
+// A mesma grade serve para mim e para cada contato.
+const AVATAR_EMOJI_SECTIONS = [
+  { title: "Carinhas", emojis: ["😀","😁","😂","🤣","😊","😍","😘","😎","🤩","🥳","😇","🙂","🙃","😉","😌","😴","🤠","🥸","😺","😸","😻","🙈","🙉","🙊","👽","🤖","🎃","👻","👾","💀"] },
+  { title: "Animais", emojis: ["🦊","🐼","🐨","🦁","🐯","🐸","🐵","🐶","🐱","🐭","🐹","🐰","🦉","🦄","🐙","🦋","🐝","🐢","🐬","🐳","🦩","🦜","🦔","🦥","🦦","🐺","🦝","🐷","🐮","🐔","🐧","🦆","🦅","🦇","🐴","🦓"] },
+  { title: "Coisas", emojis: ["🌸","🌻","🌈","⭐","🔥","💜","💙","💚","🧡","❤️","🍓","🍕","🎧","⚽","🎮","📚","🚀","🌙","💎","🎈","🎸","🎨","🏀","🚲","✈️","🏖️","🍀","🍩","☕","🎁","👑","⚡"] },
+];
+const CONTACT_EMOJIS = AVATAR_EMOJI_SECTIONS.flatMap((section) => section.emojis);
 
 // ---------- Navegação ----------
 const TITLES = { mapa: "POSSO BUSCAR", chat: "POSSO CONVERSAR", perfil: "Perfil", pessoas: "Pessoas" };
@@ -273,18 +319,18 @@ const markers = new Map();
 function pinIcon(person, isMe) {
   const highlighted = !isMe && state.selectedPersonId === person.id;
   const stale = !isMe && isStale(person);
-  const content = isMe ? myAvatarContent() : avatarContent(person);
-  const emojiClass = (isMe ? state.myEmoji : emojiFor(person)) ? " has-emoji" : "";
+  const visual = isMe ? myAvatarVisual() : avatarVisual(person);
+  const visualClass = visual.kind === "emoji" ? " has-emoji"
+    : visual.kind === "photo" ? " has-photo" : "";
   return L.divIcon({
     className: "",
-    html: `<div class="pin-avatar${isMe ? " me" : ""}${highlighted ? " highlighted" : ""}${stale ? " stale" : ""}${emojiClass}" style="background:${isMe ? "" : person.color}">${esc(content)}</div>`,
+    html: `<div class="pin-avatar${isMe ? " me" : ""}${highlighted ? " highlighted" : ""}${stale ? " stale" : ""}${visualClass}" style="background:${isMe || visual.kind === "photo" ? "" : person.color}">${avatarInnerHtml(visual)}</div>`,
     iconSize: [46, 46], iconAnchor: [23, 23],
   });
 }
 function personPopupHtml(person) {
   const dist = myCoordsKnown() ? `${fmtDistance(haversineKm(state.me, person))} de você · ` : "";
-  const emoji = emojiFor(person);
-  return `<strong>${emoji ? esc(emoji) + " " : ""}${esc(person.name)}</strong><br>${dist}${freshnessText(person)}`;
+  return `<strong>${esc(person.name)}</strong><br>${dist}${freshnessText(person)}`;
 }
 function initMap() {
   if (map) return;
@@ -368,11 +414,13 @@ function renderFallbackPins() {
   box.innerHTML = pts.map((p) => {
     const x = 12 + ((p.lng - Math.min(...lngs)) / span(lngs)) * 76;
     const y = 88 - ((p.lat - Math.min(...lats)) / span(lats)) * 68;
-    const content = p.id === "me" ? myAvatarContent() : avatarContent(p);
+    const visual = p.id === "me" ? myAvatarVisual() : avatarVisual(p);
+    const visualClass = visual.kind === "emoji" ? " has-emoji"
+      : visual.kind === "photo" ? " has-photo" : "";
     const highlighted = state.selectedPersonId === p.id;
     const stale = p.id !== "me" && isStale(p);
     return `<div class="fallback-pin${highlighted ? " highlighted" : ""}" style="left:${x}%;top:${y}%">
-      <div class="pin-avatar${highlighted ? " highlighted" : ""}${stale ? " stale" : ""}" style="background:${p.color};margin:0 auto">${esc(content)}</div></div>`;
+      <div class="pin-avatar${highlighted ? " highlighted" : ""}${stale ? " stale" : ""}${visualClass}" style="background:${visual.kind === "photo" ? "" : p.color};margin:0 auto">${avatarInnerHtml(visual)}</div></div>`;
   }).join("");
 }
 function fitMapToPeople() {
@@ -467,10 +515,7 @@ function renderMapPersonCard() {
   const person = state.selectedPersonId ? personById(state.selectedPersonId) : null;
   if (!person) { card.hidden = true; return; }
   card.hidden = false;
-  const avatar = $("#map-person-avatar");
-  avatar.textContent = avatarContent(person);
-  avatar.style.background = person.color;
-  avatar.classList.toggle("has-emoji", Boolean(emojiFor(person)));
+  paintAvatarElement($("#map-person-avatar"), avatarVisual(person), person.color);
   $("#map-person-name").textContent = person.name;
   $("#map-person-detail").textContent = canSeeLocation(person)
     ? `${myCoordsKnown() ? fmtDistance(haversineKm(state.me, person)) + " de você · " : ""}${freshnessText(person)}`
@@ -922,10 +967,9 @@ function personRow(p, extra, opts = {}) {
     ? ""
     : '<span class="pill">Pendente · sem localização</span>';
   const online = p.status === "mutual" && canSeeLocation(p) && !isStale(p);
-  const emoji = emojiFor(p);
   return `<li>
     <button type="button" class="person-main" data-focus="${p.id}" aria-label="Ver onde ${esc(p.name)} está">
-      <span class="avatar${emoji ? " has-emoji" : ""}" style="background:${p.color}">${esc(avatarContent(p))}</span>
+      ${avatarHtml(p)}
       <span class="person-info"><strong>${esc(p.name)}</strong>
         <span class="muted small">${opts.showCode ? esc(p.code) + " · " : ""}${seen}</span></span>
     </button>
@@ -1001,46 +1045,237 @@ function renderEmojiContacts() {
   if (!box) return;
   const mutual = mutualFriends();
   box.innerHTML = mutual.map((p) => {
-    const emoji = emojiFor(p);
+    const chosen = chosenEmojiFor(p);
+    const status = chosen ? `Emoji escolhido: ${chosen}`
+      : p.avatarUrl ? "Foto de perfil"
+      : p.emoji ? `Emoji dele(a): ${p.emoji}` : "Iniciais";
     return `<li>
-      <span class="avatar${emoji ? " has-emoji" : ""}" style="background:${p.color}">${esc(avatarContent(p))}</span>
+      ${avatarHtml(p)}
       <span class="person-info"><strong>${esc(p.name)}</strong>
-        <span class="muted small">${emoji ? "Emoji atual: " + esc(emoji) : "Sem emoji escolhido"}</span></span>
-      <button class="ghost" type="button" data-emoji-for="${p.id}">Escolher emoji</button>
+        <span class="muted small">${esc(status)}</span></span>
+      <button class="ghost" type="button" data-emoji-for="${p.id}">Trocar</button>
     </li>`;
-  }).join("") || '<li class="muted small">Quando você tiver amigos mútuos, dá para escolher um emoji para cada um aqui.</li>';
+  }).join("") || '<li class="muted small">Quando você tiver amigos mútuos, dá para escolher um avatar para cada um aqui.</li>';
   $$("#emoji-contacts [data-emoji-for]").forEach((btn) =>
     btn.addEventListener("click", () => openEmojiPicker(btn.dataset.emojiFor)));
   // Meu emoji no topo do Perfil
-  const myBtn = $("#btn-my-emoji");
-  if (myBtn) {
-    myBtn.textContent = state.myEmoji || initials(state.me.name || "Você");
-    myBtn.style.background = pickColor(state.user?.id || state.me.name || "me");
-    myBtn.classList.toggle("has-emoji", Boolean(state.myEmoji));
-  }
+  paintAvatarElement($("#btn-my-emoji"), myAvatarVisual(),
+    pickColor(state.user?.id || state.me.name || "me"));
   const nameEl = $("#profile-my-name");
   if (nameEl) nameEl.textContent = state.profile?.display_name || state.me.name || "Você";
   const codeEl = $("#profile-my-code");
   if (codeEl) codeEl.textContent = state.profile?.invite_code || $("#my-code")?.textContent || "—";
 }
+let pendingAvatarPhoto = null; // { blob, previewUrl } aguardando confirmação
+
+function renderAvatarPhotoBox() {
+  const isMe = state.emojiTargetId === "me";
+  const box = $("#avatar-photo-box");
+  if (!box) return;
+  box.hidden = !isMe;
+  if (!isMe) return;
+  const visual = pendingAvatarPhoto
+    ? { kind: "photo", value: pendingAvatarPhoto.previewUrl }
+    : myAvatarVisual();
+  paintAvatarElement($("#avatar-photo-preview"), visual,
+    pickColor(state.user?.id || state.me.name || "me"));
+  $("#btn-remove-photo").hidden = !state.myAvatarUrl || Boolean(pendingAvatarPhoto);
+  $("#avatar-photo-confirm").hidden = !pendingAvatarPhoto;
+  $("#btn-choose-photo").textContent = pendingAvatarPhoto ? "Trocar imagem" : "Escolher foto";
+}
 function openEmojiPicker(targetId) {
   state.emojiTargetId = targetId;
+  pendingAvatarPhoto = null;
   const person = targetId === "me" ? null : personById(targetId);
-  $("#emoji-modal-title").textContent = targetId === "me" ? "Meu emoji" : `Emoji de ${person?.name || "contato"}`;
+  const selected = targetId === "me" ? state.myEmoji : chosenEmojiFor(person);
+  $("#emoji-modal-title").textContent = targetId === "me" ? "Meu avatar" : `Avatar de ${person?.name || "contato"}`;
   $("#emoji-modal-subtitle").textContent = targetId === "me"
-    ? "Aparece no seu pin, nas listas e no chat."
-    : "Só você vê essa escolha. Aparece no pin, nas listas e no chat.";
-  $("#emoji-grid").innerHTML = CONTACT_EMOJIS.map((emoji) =>
-    `<button type="button" class="emoji-cell" data-emoji="${emoji}" aria-label="Escolher ${emoji}">${emoji}</button>`).join("");
+    ? "Foto ou emoji — aparece no pin, nas listas e no chat."
+    : "Só você vê essa escolha. Ela vale mais que a foto dele(a).";
+  $("#btn-clear-emoji").textContent = targetId === "me" ? "Remover emoji" : "Remover escolha";
+  renderAvatarPhotoBox();
+  $("#emoji-grid").innerHTML = AVATAR_EMOJI_SECTIONS.map((section) => `
+    <div class="emoji-section">
+      <h3>${esc(section.title)}</h3>
+      <div class="emoji-grid">${section.emojis.map((emoji) =>
+        `<button type="button" class="emoji-cell${emoji === selected ? " selected" : ""}" data-emoji="${emoji}" aria-label="Escolher ${emoji}" aria-pressed="${emoji === selected}">${emoji}</button>`).join("")}
+      </div>
+    </div>`).join("");
   $$("#emoji-grid [data-emoji]").forEach((btn) =>
     btn.addEventListener("click", () => saveEmojiChoice(btn.dataset.emoji)));
   $("#emoji-modal").hidden = false;
 }
-function closeEmojiPicker() { $("#emoji-modal").hidden = true; state.emojiTargetId = null; }
+function closeEmojiPicker() {
+  $("#emoji-modal").hidden = true;
+  state.emojiTargetId = null;
+  pendingAvatarPhoto = null;
+  const input = $("#avatar-photo-input");
+  if (input) input.value = "";
+}
 $("#btn-close-emoji").addEventListener("click", closeEmojiPicker);
 $("#btn-clear-emoji").addEventListener("click", () => saveEmojiChoice(null));
 $("#btn-my-emoji").addEventListener("click", () => openEmojiPicker("me"));
+$("#btn-choose-emoji-profile")?.addEventListener("click", () => openEmojiPicker("me"));
+$("#btn-choose-photo-profile")?.addEventListener("click", () => {
+  openEmojiPicker("me");
+  $("#avatar-photo-input")?.click();
+});
 $("#emoji-modal").addEventListener("click", (e) => { if (e.target.id === "emoji-modal") closeEmojiPicker(); });
+
+// Foto de perfil: recorte quadrado central + 512×512 JPEG no cliente,
+// para caber folgado no plano grátis (bucket limita a 1 MB também).
+async function prepareAvatarPhoto(file) {
+  if (!file?.type?.startsWith("image/")) throw new Error("Escolhe uma imagem, por favor.");
+  if (file.size > 20 * 1024 * 1024) throw new Error("Essa imagem é grande demais (máx. 20 MB).");
+  let bitmap = null;
+  let objectUrl = null;
+  try {
+    if ("createImageBitmap" in window) {
+      try { bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+      catch { bitmap = await createImageBitmap(file); }
+    } else {
+      objectUrl = URL.createObjectURL(file);
+      bitmap = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("Não consegui abrir essa imagem."));
+        img.src = objectUrl;
+      });
+    }
+    const sourceW = bitmap.width || bitmap.naturalWidth;
+    const sourceH = bitmap.height || bitmap.naturalHeight;
+    const side = Math.min(sourceW, sourceH);
+    const sx = Math.round((sourceW - side) / 2);
+    const sy = Math.round((sourceH - side) / 2);
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fffaf0";
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, 512, 512);
+    const blob = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.85));
+    if (!blob) throw new Error("Não consegui preparar essa imagem.");
+    const previewUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("Não consegui mostrar a prévia."));
+      reader.readAsDataURL(blob);
+    });
+    return { blob, previewUrl };
+  } finally {
+    bitmap?.close?.();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+function avatarStoragePathFromUrl(url) {
+  const marker = "/storage/v1/object/public/avatars/";
+  const index = String(url || "").indexOf(marker);
+  if (index < 0) return null;
+  return decodeURIComponent(String(url).slice(index + marker.length).split(/[?#]/)[0]);
+}
+async function deleteAvatarFile(url) {
+  const path = avatarStoragePathFromUrl(url);
+  if (!path || mode !== "real" || !sb) return;
+  const { error } = await sb.storage.from("avatars").remove([path]);
+  if (error) console.error("Não consegui apagar a foto antiga:", error);
+}
+function refreshAvatarViews() {
+  renderPeople();
+  syncMarkers();
+  renderMessages();
+  renderAvatarPhotoBox();
+}
+async function saveAvatarPhoto() {
+  if (!pendingAvatarPhoto) return;
+  const { blob, previewUrl } = pendingAvatarPhoto;
+  const confirmBtn = $("#btn-confirm-photo");
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = "Enviando…";
+  try {
+    if (mode === "demo") {
+      state.myAvatarUrl = previewUrl; // data URL local, sem servidor
+      saveJSON("bc_avatar_photo", previewUrl);
+    } else {
+      if (!state.user) throw new Error("Você precisa estar logado para trocar a foto.");
+      const oldUrl = state.myAvatarUrl;
+      // Pasta do dono ({user_id}/...): é o que a política do bucket exige.
+      const path = `${state.user.id}/avatar-${Date.now()}.jpg`;
+      const { error: uploadError } = await sb.storage.from("avatars")
+        .upload(path, blob, { contentType: "image/jpeg", cacheControl: "3600", upsert: false });
+      if (uploadError) throw uploadError;
+      const { data } = sb.storage.from("avatars").getPublicUrl(path);
+      const publicUrl = data?.publicUrl;
+      if (!publicUrl) throw new Error("Upload feito, mas não consegui pegar o link da foto.");
+      const { error: updateError } = await sb.from("profiles")
+        .update({ avatar_url: publicUrl }).eq("id", state.user.id);
+      if (updateError) {
+        await deleteAvatarFile(publicUrl);
+        throw updateError;
+      }
+      state.myAvatarUrl = publicUrl;
+      if (state.profile) state.profile.avatar_url = publicUrl;
+      if (oldUrl && oldUrl !== publicUrl) await deleteAvatarFile(oldUrl);
+    }
+    pendingAvatarPhoto = null;
+    toast("Foto de perfil atualizada! 📸");
+    refreshAvatarViews();
+  } catch (err) {
+    toast(friendlyError(err,
+      "Não consegui salvar a foto. Se o banco ainda não foi atualizado (migration-005), avisa o Vitor."), true);
+  } finally {
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = "Usar esta foto";
+    renderAvatarPhotoBox();
+  }
+}
+async function removeAvatarPhoto() {
+  const oldUrl = state.myAvatarUrl;
+  if (!oldUrl) return;
+  const btn = $("#btn-remove-photo");
+  btn.disabled = true;
+  try {
+    if (mode === "demo") {
+      state.myAvatarUrl = null;
+      saveJSON("bc_avatar_photo", null);
+    } else {
+      const { error } = await sb.from("profiles")
+        .update({ avatar_url: null }).eq("id", state.user.id);
+      if (error) throw error;
+      state.myAvatarUrl = null;
+      if (state.profile) state.profile.avatar_url = null;
+      await deleteAvatarFile(oldUrl);
+    }
+    pendingAvatarPhoto = null;
+    toast("Foto removida. Voltou para o emoji/iniciais.");
+    refreshAvatarViews();
+  } catch (err) {
+    toast(friendlyError(err,
+      "Não consegui remover a foto. Se o banco ainda não foi atualizado (migration-005), avisa o Vitor."), true);
+  } finally {
+    btn.disabled = false;
+    renderAvatarPhotoBox();
+  }
+}
+$("#btn-choose-photo")?.addEventListener("click", () => $("#avatar-photo-input")?.click());
+$("#avatar-photo-input")?.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    pendingAvatarPhoto = await prepareAvatarPhoto(file);
+    renderAvatarPhotoBox();
+  } catch (err) {
+    toast(friendlyError(err, "Não consegui usar essa imagem."), true);
+  }
+});
+$("#btn-cancel-photo")?.addEventListener("click", () => {
+  pendingAvatarPhoto = null;
+  renderAvatarPhotoBox();
+});
+$("#btn-confirm-photo")?.addEventListener("click", saveAvatarPhoto);
+$("#btn-remove-photo")?.addEventListener("click", removeAvatarPhoto);
 
 async function saveEmojiChoice(emoji) {
   const targetId = state.emojiTargetId;
@@ -1199,17 +1434,23 @@ function renderMessages() {
     const mine = m.from === "me" || (state.user && m.from === state.user.id);
     const senderName = m.senderName || personById(m.from)?.name ||
       state.profilesById.get(m.from)?.display_name || "Amigo";
-    const senderPerson = personById(m.from);
-    const senderEmoji = mine ? state.myEmoji
-      : (senderPerson ? emojiFor(senderPerson) : state.profilesById.get(m.from)?.emoji);
-    const who = mine ? "" : `<span class="who">${senderEmoji ? esc(senderEmoji) + " " : ""}${esc(senderName)}</span>`;
+    const senderProfile = state.profilesById.get(m.from);
+    const senderPerson = personById(m.from) || (senderProfile ? {
+      id: m.from,
+      name: senderProfile.display_name || senderName,
+      color: senderProfile.avatar_color || pickColor(m.from),
+      emoji: senderProfile.emoji || null,
+      avatarUrl: senderProfile.avatar_url || null,
+    } : { id: m.from, name: senderName, color: pickColor(m.from), emoji: null, avatarUrl: null });
+    const avatar = mine ? myAvatarHtml("chat-avatar") : avatarHtml(senderPerson, "chat-avatar");
+    const who = mine ? "" : `<span class="who">${esc(senderName)}</span>`;
     if (m.type === "sticker") {
       const body = m.sticker.kind === "img"
         ? `<img src="${m.sticker.src}" alt="Figurinha">`
         : `<span class="emoji-sticker">${esc(m.sticker.value)}</span>`;
-      return `<div class="msg sticker ${mine ? "me" : "them"}">${who}${body}</div>`;
+      return `<div class="msg-row ${mine ? "me" : "them"}">${avatar}<div class="msg sticker ${mine ? "me" : "them"}">${who}${body}</div></div>`;
     }
-    return `<div class="msg ${mine ? "me" : "them"}">${who}${esc(m.text)}</div>`;
+    return `<div class="msg-row ${mine ? "me" : "them"}">${avatar}<div class="msg ${mine ? "me" : "them"}">${who}${esc(m.text)}</div></div>`;
   }).join("") || '<div class="msg system">Nenhuma mensagem ainda. Manda um oi! 👋</div>';
   scrollChat();
 }
@@ -1544,6 +1785,7 @@ function syncSharingFromProfile() {
   };
   state.me.name = state.profile.display_name;
   state.myEmoji = state.profile.emoji || null;
+  state.myAvatarUrl = state.profile.avatar_url || null;
   syncSharingUI();
   $("#my-code").textContent = state.profile.invite_code;
   $("#account-card").hidden = false;
@@ -1557,7 +1799,7 @@ async function loadSocialData() {
   if (!sb || !state.user) return;
   const uid = state.user.id;
   let profilesQuery = sb.from("profiles")
-    .select("id, display_name, invite_code, avatar_color, sharing_enabled, precision_mode, emoji");
+    .select("id, display_name, invite_code, avatar_color, sharing_enabled, precision_mode, emoji, avatar_url");
   const [profilesRes0, friendshipsRes, locationsRes, membershipsRes, contactEmojisRes] = await Promise.all([
     profilesQuery,
     sb.from("friendships").select("requester_id, addressee_id, status, created_at")
@@ -1568,7 +1810,11 @@ async function loadSocialData() {
     sb.from("contact_emojis").select("contact_id, emoji").eq("owner_id", uid),
   ]);
   let profilesRes = profilesRes0;
-  if (profilesRes.error) { // banco ainda sem a coluna emoji
+  if (profilesRes.error) { // banco ainda sem avatar_url (migration-005)
+    profilesRes = await sb.from("profiles")
+      .select("id, display_name, invite_code, avatar_color, sharing_enabled, precision_mode, emoji");
+  }
+  if (profilesRes.error) { // banco ainda sem a coluna emoji (migration-002)
     profilesRes = await sb.from("profiles")
       .select("id, display_name, invite_code, avatar_color, sharing_enabled, precision_mode");
   }
@@ -1584,6 +1830,7 @@ async function loadSocialData() {
   if (myProfile) {
     state.profile = { ...state.profile, ...myProfile };
     state.myEmoji = myProfile.emoji || null;
+    state.myAvatarUrl = myProfile.avatar_url || null;
   }
 
   const locationsByUser = new Map((locationsRes.data || []).map((l) => [l.user_id, l]));
@@ -1599,6 +1846,7 @@ async function loadSocialData() {
       code: profile.invite_code || "",
       color: profile.avatar_color || pickColor(otherId),
       emoji: profile.emoji || null,
+      avatarUrl: profile.avatar_url || null,
       status,
       sharing: Boolean(profile.sharing_enabled) && profile.precision_mode !== "pausada",
       // RLS já filtra, mas reforçamos a regra aqui também:
@@ -1706,15 +1954,35 @@ function subscribeRealtime() {
     .on("postgres_changes", { event: "*", schema: "public", table: "circle_members" }, scheduleReload)
     .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, (payload) => {
       const row = payload.new;
-      if (!row || row.id === state.user.id) return;
+      if (!row) return;
+      if (row.id === state.user.id) {
+        state.myEmoji = row.emoji || null;
+        state.myAvatarUrl = row.avatar_url || null;
+        if (state.profile) {
+          state.profile.emoji = state.myEmoji;
+          state.profile.avatar_url = state.myAvatarUrl;
+        }
+        renderPeople(); syncMarkers(); renderMessages();
+        return;
+      }
       if (payload.eventType === "INSERT") { scheduleReload(); return; } // perfil novo no chat geral
+      const knownProfile = state.profilesById.get(row.id);
+      if (knownProfile) {
+        knownProfile.display_name = row.display_name || knownProfile.display_name;
+        knownProfile.emoji = row.emoji || null;
+        knownProfile.avatar_url = row.avatar_url || null;
+        knownProfile.avatar_color = row.avatar_color || knownProfile.avatar_color;
+      }
       const person = personById(row.id);
       if (person) {
         person.name = row.display_name || person.name;
         person.emoji = row.emoji || null;
+        person.avatarUrl = row.avatar_url || null;
         person.sharing = Boolean(row.sharing_enabled) && row.precision_mode !== "pausada";
         if (!row.sharing_enabled || row.precision_mode === "pausada") { person.lat = null; person.lng = null; }
-        syncMarkers(); renderPeople();
+        syncMarkers(); renderPeople(); renderMessages();
+      } else {
+        renderMessages();
       }
     })
     .subscribe();

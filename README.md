@@ -135,6 +135,7 @@ posso-buscar/
 ├── supabase/migration-002.sql  # emojis + mescla de círculos duplicados
 ├── supabase/migration-003.sql  # chat geral único para todo mundo com perfil
 ├── supabase/migration-004.sql  # notificações Web Push (pedir atualização)
+├── supabase/migration-005.sql  # foto de perfil (bucket avatars)
 ├── supabase/functions/pedir-atualizacao/  # Edge Function do pedido (VAPID via segredos)
 ├── android/              # app Android (Capacitor) — APK grátis, ver ANDROID.md
 ├── ANDROID.md            # baixar/instalar o APK e permissões

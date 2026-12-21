@@ -35,12 +35,19 @@ create table if not exists public.profiles (
   avatar_color    text not null default '#0b8573',
   -- Emoji que a própria pessoa escolheu para si (pin/listas/chat).
   emoji           text check (emoji is null or char_length(emoji) between 1 and 16),
+  -- Foto de perfil (bucket público `avatars`; ver migration-005.sql).
+  avatar_url      text check (avatar_url is null or char_length(avatar_url) <= 2048),
   -- Compartilhar localização é opt-in: nasce desligado.
   sharing_enabled boolean not null default false,
   precision_mode  text not null default 'precisa'
                     check (precision_mode in ('precisa', 'aproximada', 'pausada')),
   created_at      timestamptz not null default now()
 );
+
+-- Bancos criados antes da foto de perfil ganham a coluna aqui também.
+alter table public.profiles
+  add column if not exists avatar_url text
+  check (avatar_url is null or char_length(avatar_url) <= 2048);
 
 -- Amizades: uma linha por par de pessoas, nos dois sentidos.
 create table if not exists public.friendships (
@@ -837,8 +844,67 @@ alter table public.push_requests enable row level security;
 revoke all on public.push_requests from anon;
 revoke all on public.push_requests from authenticated;
 
+-- ----------------------------------------------------------------------------
+-- Foto de perfil (bucket `avatars`) — ver migration-005.sql
+-- Leitura pública das fotos; enviar/trocar/apagar só o dono, na
+-- própria pasta ({user_id}/...). Cliente recorta para 512×512 JPEG.
+-- ----------------------------------------------------------------------------
+-- ----------------------------------------------------------------------------
+-- 2. Bucket público de avatares (1 MB, só imagens)
+-- ----------------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'avatars', 'avatars', true, 1048576,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+-- ----------------------------------------------------------------------------
+-- 3. Políticas: leitura pública; escrita só do dono na própria pasta
+-- ----------------------------------------------------------------------------
+drop policy if exists "avatars_select_public" on storage.objects;
+create policy "avatars_select_public"
+  on storage.objects for select
+  to public
+  using (bucket_id = 'avatars');
+
+drop policy if exists "avatars_insert_own" on storage.objects;
+create policy "avatars_insert_own"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "avatars_update_own" on storage.objects;
+create policy "avatars_update_own"
+  on storage.objects for update
+  to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "avatars_delete_own" on storage.objects;
+create policy "avatars_delete_own"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
 -- Fim. Próximo passo: SETUP.md (Auth → URL Configuration, config.js e a
 -- Edge Function pedir-atualizacao com os segredos VAPID).
 -- Banco já existente? Rode as migrations que faltarem, em ordem:
 -- supabase/migration-002.sql (emojis), supabase/migration-003.sql
--- (chat geral único) e supabase/migration-004.sql (notificações).
+-- (chat geral único), supabase/migration-004.sql (notificações) e
+-- supabase/migration-005.sql (foto de perfil).

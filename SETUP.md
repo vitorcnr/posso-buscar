@@ -43,7 +43,10 @@ compartilhamento ligado), as funções de convite e o Realtime.
 > único: move todo o histórico para uma conversa só, coloca todos os
 > perfis dentro e apaga os círculos antigos). São idempotentes — pode
 > rodar de novo sem duplicar nada. Rode a migration-003 **antes ou junto**
-> do deploy do cliente novo.
+> do deploy do cliente novo. Para foto de perfil, rode também a
+> [`supabase/migration-005.sql`](supabase/migration-005.sql) (coluna
+> `profiles.avatar_url` + bucket público `avatars` no Storage, leitura
+> pública e escrita só do dono na própria pasta).
 
 ## 3. Configurar o login por link mágico
 
