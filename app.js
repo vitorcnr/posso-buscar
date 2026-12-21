@@ -1790,9 +1790,11 @@ function syncSharingFromProfile() {
   $("#my-code").textContent = state.profile.invite_code;
   $("#account-card").hidden = false;
   $("#password-card").hidden = false;
+  $("#sign-out-zone").hidden = false;
+  renderPasswordCard();
   rememberAccount({ name: state.profile.display_name, code: state.profile.invite_code, email: state.user?.email });
-  $("#account-info").textContent =
-    `Logado como ${state.profile.display_name} · seu código: ${state.profile.invite_code}`;
+  $("#account-info").textContent = state.user?.email
+    ? `Logado como ${state.user.email}` : "";
 }
 
 async function loadSocialData() {
@@ -2109,6 +2111,36 @@ $("#auth-otp-submit").addEventListener("click", () => {
 
 // Senha opcional: quem criou uma no Perfil volta sem esperar e-mail.
 // O código de amigo (nome#1234) é público e NUNCA é credencial.
+// Depois de criada, o formulário some da frente: guardamos neste
+// aparelho só uma flag "já tem senha" por usuário (nunca a senha).
+const hasPasswordKey = (uid) => `pb_has_password_${uid}`;
+function markHasPassword(uid) {
+  if (uid) saveJSON(hasPasswordKey(uid), true);
+}
+function userHasPassword() {
+  return Boolean(state.user && loadJSON(hasPasswordKey(state.user.id), false));
+}
+function renderPasswordCard(expanded = false) {
+  const has = userHasPassword();
+  $("#password-summary").textContent = has
+    ? "Senha criada ✓ — você entra com e-mail e senha em outro aparelho."
+    : "Para entrar sem esperar o e-mail.";
+  const toggle = $("#btn-toggle-password-form");
+  toggle.textContent = has ? "Trocar senha" : "Criar senha";
+  toggle.hidden = expanded;
+  toggle.setAttribute("aria-expanded", String(expanded));
+  $("#password-change-form").hidden = !expanded;
+  if (!expanded) {
+    $("#new-password").value = "";
+    $("#confirm-password").value = "";
+    $("#password-status").textContent = "";
+  }
+}
+$("#btn-toggle-password-form").addEventListener("click", () => {
+  renderPasswordCard(true);
+  $("#new-password").focus();
+});
+$("#btn-cancel-password").addEventListener("click", () => renderPasswordCard(false));
 $("#password-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = $("#auth-email").value.trim();
@@ -2126,6 +2158,7 @@ $("#password-form").addEventListener("submit", async (e) => {
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
     if (error) throw error;
     $("#auth-password").value = "";
+    markHasPassword(data.user?.id); // entrou com senha: ela existe
     rememberAccount({ email });
     await handleSession(data.session);
   } catch (err) {
@@ -2153,10 +2186,8 @@ $("#password-change-form").addEventListener("submit", async (e) => {
   try {
     const { error } = await sb.auth.updateUser({ password });
     if (error) throw error;
-    $("#new-password").value = "";
-    $("#confirm-password").value = "";
-    $("#password-status").textContent =
-      "Senha criada/trocada! ✅ Agora dá para entrar em outro aparelho ou navegador com seu e-mail + essa senha, sem esperar código.";
+    markHasPassword(state.user?.id);
+    renderPasswordCard(false); // fecha o formulário: some da frente
     toast("Senha salva 🔑");
   } catch (err) {
     $("#password-status").textContent = friendlyError(err, "Não consegui salvar a senha. Tenta de novo em instantes.");
@@ -2220,6 +2251,7 @@ $("#btn-copy-invite").addEventListener("click", async () => {
 // Sair limpa a sessão deste aparelho, mas mantém nome/código/e-mail
 // lembrados para a tela de login já vir preenchida (sem senha, nunca).
 $("#btn-sign-out").addEventListener("click", async () => {
+  if (!confirm("Sair da conta neste aparelho? Você continua logado nos outros e pode entrar de novo quando quiser.")) return;
   stopWatchingLocation();
   if (realtimeChannel) { await sb.removeChannel(realtimeChannel); realtimeChannel = null; }
   await sb.auth.signOut();
