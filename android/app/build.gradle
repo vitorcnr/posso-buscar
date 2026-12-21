@@ -14,8 +14,10 @@ android {
         applicationId "io.github.vitorcnr.possobuscar"
         minSdkVersion rootProject.ext.minSdkVersion
         // CI passa VERSION_CODE (nº do run) para cada APK ser atualização do anterior.
-        versionCode (System.getenv("VERSION_CODE") ?: "1").toInteger()
-        versionName System.getenv("VERSION_NAME") ?: "1.0"
+        def envVersionCode = System.getenv("VERSION_CODE")
+        versionCode = (envVersionCode != null && !envVersionCode.trim().isEmpty()) ? envVersionCode.trim().toInteger() : 1
+        def envVersionName = System.getenv("VERSION_NAME")
+        versionName = (envVersionName != null && !envVersionName.trim().isEmpty()) ? envVersionName.trim() : "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
