@@ -1175,6 +1175,8 @@ function renderPeople() {
   renderChatMembers();
   // Mantém os botões da busca em dia (aceitar/remover/pedido novo).
   renderFriendSearchResults();
+  // E a sheet de perfil aberta pelo chat, se estiver aberta.
+  renderPersonProfile();
 }
 function renderChatMembers() {
   const el = $("#chat-members");
@@ -1702,6 +1704,98 @@ async function sendFriendRequest(target) {
   }
 }
 
+// ---------- Perfil de quem falou no chat ----------
+// Toque no nome/avatar abre uma sheet só com o perfil público
+// (foto/emoji, nome e código) e a ação de amizade do momento.
+// Nunca mostra e-mail nem localização de quem não é mútuo.
+let personProfileTarget = null;
+
+function chatPersonTarget(id) {
+  const isMe = id === "me" || (state.user && id === state.user.id);
+  if (isMe) {
+    return {
+      id, isMe: true,
+      name: state.profile?.display_name || state.me.name || "Você",
+      code: state.profile?.invite_code || $("#my-code")?.textContent || "",
+      color: pickColor(state.user?.id || "me"),
+      emoji: state.myEmoji, avatarUrl: state.myAvatarUrl,
+    };
+  }
+  const known = personById(id) ||
+    (mode === "demo" ? demoDirectory.find((p) => p.id === id) : null);
+  if (known) {
+    return {
+      id, name: known.name, code: known.code || "",
+      email: known.email || null,
+      color: known.color || pickColor(id),
+      emoji: known.emoji || null, avatarUrl: known.avatarUrl || null,
+    };
+  }
+  const profile = state.profilesById.get(id);
+  if (profile) return profileToSearchResult(profile);
+  return { id, name: "Amigo", code: "", color: pickColor(id), emoji: null, avatarUrl: null };
+}
+
+function renderPersonProfile() {
+  const modal = $("#person-profile-modal");
+  if (!modal || modal.hidden || !personProfileTarget) return;
+  const target = chatPersonTarget(personProfileTarget.id);
+  personProfileTarget = target;
+  const existing = personById(target.id);
+  $("#person-profile-avatar").innerHTML = target.isMe
+    ? myAvatarHtml() : avatarHtml(target);
+  $("#person-profile-name").textContent = target.isMe ? "Você" : target.name;
+  $("#person-profile-code").textContent = target.code || "";
+  let status, action;
+  if (target.isMe) {
+    status = "Esse é você.";
+    action = '<span class="pill">Você</span>';
+  } else if (existing?.status === "mutual") {
+    status = "Já é seu amigo mútuo.";
+    action = '<span class="pill mutual">Já é amigo</span>';
+  } else if (existing?.status === "pending_out") {
+    status = "Pedido enviado — aguardando aceite.";
+    action = '<span class="pill">Pedido enviado</span>';
+  } else if (existing?.status === "pending_in") {
+    status = "Quer te adicionar.";
+    action = '<button class="primary" type="button" data-profile-accept>Aceitar</button>';
+  } else {
+    status = "Ainda não é seu amigo. A localização só aparece depois do aceite.";
+    action = '<button class="primary" type="button" data-profile-add>Adicionar</button>';
+  }
+  $("#person-profile-status").textContent = status;
+  $("#person-profile-action").innerHTML = action;
+  $("[data-profile-add]")?.addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    await sendFriendRequest(personProfileTarget);
+    renderPersonProfile();
+  });
+  $("[data-profile-accept]")?.addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    await acceptFriend(personProfileTarget.id);
+    renderPersonProfile();
+  });
+}
+
+function openPersonProfile(id) {
+  if (!id || id === "system") return;
+  personProfileTarget = chatPersonTarget(id);
+  $("#person-profile-modal").hidden = false;
+  renderPersonProfile();
+  $("#btn-close-person-profile")?.focus();
+}
+function closePersonProfile() {
+  $("#person-profile-modal").hidden = true;
+  personProfileTarget = null;
+}
+$("#btn-close-person-profile")?.addEventListener("click", closePersonProfile);
+$("#person-profile-modal")?.addEventListener("click", (e) => {
+  if (e.target.id === "person-profile-modal") closePersonProfile();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("#person-profile-modal")?.hidden) closePersonProfile();
+});
+
 $("#add-friend-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   await searchFriends($("#add-friend-input").value);
@@ -1727,17 +1821,13 @@ function renderMessages() {
     if (m.type === "system") return `<div class="msg system">${esc(m.text)}</div>`;
     const mine = m.from === "me" || (state.user && m.from === state.user.id);
     const senderName = m.senderName || personById(m.from)?.name ||
+      (mode === "demo" ? demoDirectory.find((p) => p.id === m.from)?.name : null) ||
       state.profilesById.get(m.from)?.display_name || "Amigo";
-    const senderProfile = state.profilesById.get(m.from);
-    const senderPerson = personById(m.from) || (senderProfile ? {
-      id: m.from,
-      name: senderProfile.display_name || senderName,
-      color: senderProfile.avatar_color || pickColor(m.from),
-      emoji: senderProfile.emoji || null,
-      avatarUrl: senderProfile.avatar_url || null,
-    } : { id: m.from, name: senderName, color: pickColor(m.from), emoji: null, avatarUrl: null });
-    const avatar = mine ? myAvatarHtml("chat-avatar") : avatarHtml(senderPerson, "chat-avatar");
-    const who = mine ? "" : `<span class="who">${esc(senderName)}</span>`;
+    const senderPerson = chatPersonTarget(m.from);
+    const avatarInner = mine ? myAvatarHtml("chat-avatar") : avatarHtml(senderPerson, "chat-avatar");
+    const avatar = `<button type="button" class="chat-person-btn chat-avatar-btn" data-chat-profile="${esc(m.from)}" aria-label="Ver perfil de ${esc(mine ? "você" : senderName)}">${avatarInner}</button>`;
+    const who = mine ? "" :
+      `<button type="button" class="who chat-person-btn" data-chat-profile="${esc(m.from)}" aria-label="Ver perfil de ${esc(senderName)}">${esc(senderName)}</button>`;
     if (m.type === "sticker") {
       const body = m.sticker.kind === "img"
         ? `<img src="${m.sticker.src}" alt="Figurinha">`
@@ -1752,6 +1842,11 @@ function scrollChat() {
   const box = $("#chat-messages");
   requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
 }
+// Toque no nome/avatar de uma mensagem abre o perfil da pessoa.
+$("#chat-messages").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-chat-profile]");
+  if (btn) openPersonProfile(btn.dataset.chatProfile);
+});
 $("#chat-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = $("#chat-input").value.trim();
@@ -2112,7 +2207,6 @@ function syncSharingFromProfile() {
   state.myAvatarUrl = state.profile.avatar_url || null;
   syncSharingUI();
   $("#my-code").textContent = state.profile.invite_code;
-  $("#account-card").hidden = false;
   $("#password-card").hidden = false;
   $("#sign-out-zone").hidden = false;
   renderPasswordCard();
