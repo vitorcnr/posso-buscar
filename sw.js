@@ -5,7 +5,7 @@
 // sempre busca a versão nova; o cache é só reserva para abrir offline.
 // Tiles do mapa e o Leaflet (CDN) não são cacheados aqui; sem rede, o
 // app mostra o mapa de reserva.
-const CACHE = "posso-buscar-v14";
+const CACHE = "posso-buscar-v15";
 const APP_SHELL = [
   ".",
   "index.html",
@@ -13,7 +13,7 @@ const APP_SHELL = [
   "config.js",
   "app.js",
   "manifest.webmanifest",
-  "icons/icon.svg",
+  "icons/icon-180.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
 ];

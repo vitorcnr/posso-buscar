@@ -119,7 +119,7 @@ baixar o APK novo e instalar por cima.
 | `package.json` / `package-lock.json` | Capacitor 9.2 + plugin background-geolocation 2.0.1 (par compatível: plugin v2 ↔ Capacitor 9) |
 | `capacitor.config.json` | appId, nome, `webDir: www`, `useLegacyBridge`, CapacitorHttp |
 | `scripts/preparar-web.mjs` | copia o PWA da raiz para `www/` |
-| `scripts/gerar-icones-pwa.py` | gera `icons/icon-180/192/512.png` a partir do desenho do `icons/icon.svg` (Pillow) |
+| `scripts/gerar-icones-pwa.py` | gera `icons/icon-180/192/512.png` da arte do Silvio embutida em base64 no script (Pillow) |
 | `scripts/gerar-icones-android.py` | gera ícones/splash Android a partir de `icons/icon-512.png` (Pillow) |
 | `android/` | projeto Android gerado pelo Capacitor (permissões de localização/notificação no `AndroidManifest.xml`; o serviço do plugin entra pelo manifest do próprio plugin) |
 | `.github/workflows/android-apk.yml` | CI gratuito: Node 24 + JDK 21 + Android SDK 37 → APK debug (+ release se houver secrets) → artifact + release `android-latest` |
@@ -131,7 +131,7 @@ baixar o APK novo e instalar por cima.
 workflow do APK roda os scripts de ícones (Pillow) e `gradle wrapper`
 (versão do `gradle-wrapper.properties`) antes de compilar. Já os
 `icons/*.png` do PWA são commitados pelo workflow `icones-pwa.yml`
-quando o `icon.svg` ou o script mudam. Para build local manual, rode
+quando o script muda. Para build local manual, rode
 antes `python3 scripts/gerar-icones-pwa.py`,
 `python3 scripts/gerar-icones-android.py` e, se o jar não existir,
 `gradle wrapper` dentro de `android/`.
