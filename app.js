@@ -173,7 +173,8 @@ const state = {
   people: [],
   sharing: loadJSON("bc_sharing", { enabled: true, precision: "precisa" }),
   messages: [],
-  customStickers: loadJSON("bc_custom_stickers", []), // data URLs (webp/png/jpg)
+  customStickers: loadJSON("bc_custom_stickers", []), // demo: data URLs locais
+  myStickers: [], // real: figurinhas da conta [{id,url,packName}]
   unread: 0,
   activeScreen: "mapa",
   // Modo real:
@@ -1845,11 +1846,21 @@ function renderMessages() {
     const avatar = `<button type="button" class="chat-person-btn chat-avatar-btn" data-chat-profile="${esc(m.from)}" aria-label="Ver perfil de ${esc(mine ? "você" : senderName)}">${avatarInner}</button>`;
     const who = mine ? "" :
       `<button type="button" class="who chat-person-btn" data-chat-profile="${esc(m.from)}" aria-label="Ver perfil de ${esc(senderName)}">${esc(senderName)}</button>`;
+    const caption = m.text ? `<div class="msg-caption">${esc(m.text)}</div>` : "";
     if (m.type === "sticker") {
-      const body = m.sticker.kind === "img"
-        ? `<img src="${m.sticker.src}" alt="Figurinha">`
-        : `<span class="emoji-sticker">${esc(m.sticker.value)}</span>`;
+      const body = m.sticker?.kind === "img" || m.mediaUrl
+        ? `<img src="${esc(m.mediaUrl || m.sticker.src)}" alt="Figurinha" loading="lazy">`
+        : `<span class="emoji-sticker">${esc(m.sticker?.value || m.text || "😂")}</span>`;
       return `<div class="msg-row ${mine ? "me" : "them"}">${avatar}<div class="msg sticker ${mine ? "me" : "them"}">${who}${body}</div></div>`;
+    }
+    if (m.type === "image" && m.mediaUrl) {
+      return `<div class="msg-row ${mine ? "me" : "them"}">${avatar}<div class="msg media ${mine ? "me" : "them"}">${who}<button type="button" class="msg-photo-btn" data-media-view="${esc(m.mediaUrl)}" aria-label="Ampliar foto"><img src="${esc(m.mediaUrl)}" alt="Foto enviada no chat" loading="lazy"></button>${caption}</div></div>`;
+    }
+    if (m.type === "video" && m.mediaUrl) {
+      return `<div class="msg-row ${mine ? "me" : "them"}">${avatar}<div class="msg media ${mine ? "me" : "them"}">${who}<video class="msg-video" src="${esc(m.mediaUrl)}" controls playsinline preload="metadata"></video>${caption}</div></div>`;
+    }
+    if (m.type === "video_note" && m.mediaUrl) {
+      return `<div class="msg-row ${mine ? "me" : "them"}">${avatar}<div class="msg video-note ${mine ? "me" : "them"}">${who}<button type="button" class="video-note-btn" data-video-note aria-label="Tocar vídeo bola"><video src="${esc(m.mediaUrl)}" playsinline preload="metadata"></video><span class="video-note-play" aria-hidden="true">▶</span></button>${caption}</div></div>`;
     }
     return `<div class="msg-row ${mine ? "me" : "them"}">${avatar}<div class="msg ${mine ? "me" : "them"}">${who}${esc(m.text)}</div></div>`;
   }).join("") || '<div class="msg system">Nenhuma mensagem ainda. Manda um oi! 👋</div>';
@@ -1861,8 +1872,33 @@ function scrollChat() {
 }
 // Toque no nome/avatar de uma mensagem abre o perfil da pessoa.
 $("#chat-messages").addEventListener("click", (e) => {
+  const photo = e.target.closest("[data-media-view]");
+  if (photo) {
+    $("#media-viewer-img").src = photo.dataset.mediaView;
+    $("#media-viewer-modal").hidden = false;
+    return;
+  }
+  const note = e.target.closest("[data-video-note]");
+  if (note) {
+    const video = note.querySelector("video");
+    const play = note.querySelector(".video-note-play");
+    if (video.paused) {
+      $$("#chat-messages video").forEach((v) => { if (v !== video) v.pause(); });
+      video.play().catch(() => toast("Não consegui tocar esse vídeo bola.", true));
+      if (play) play.hidden = true;
+      video.onpause = video.onended = () => { if (play) play.hidden = false; };
+    } else {
+      video.pause();
+      if (play) play.hidden = false;
+    }
+    return;
+  }
   const btn = e.target.closest("[data-chat-profile]");
   if (btn) openPersonProfile(btn.dataset.chatProfile);
+});
+$("#btn-close-media-viewer")?.addEventListener("click", () => { $("#media-viewer-modal").hidden = true; });
+$("#media-viewer-modal")?.addEventListener("click", (e) => {
+  if (e.target.id === "media-viewer-modal") e.target.hidden = true;
 });
 $("#chat-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1885,7 +1921,7 @@ $("#chat-form").addEventListener("submit", async (e) => {
   }
   const send = () => sb.from("messages")
     .insert({ circle_id: state.globalCircleId, sender_id: state.user.id, body: text })
-    .select("id, circle_id, sender_id, body, created_at").single();
+    .select("*").single();
   try {
     let { data, error } = await send();
     if (error) {
@@ -1903,12 +1939,24 @@ $("#chat-form").addEventListener("submit", async (e) => {
   }
 });
 function rowToMessage(row) {
+  const kind = row.kind || "text";
   return {
-    id: row.id, from: row.sender_id, type: "text", text: row.body, circleId: row.circle_id,
+    id: row.id, from: row.sender_id, type: kind, text: row.body || "",
+    mediaUrl: row.media_url || null, circleId: row.circle_id,
+    sticker: kind === "sticker"
+      ? (row.media_url ? { kind: "img", src: row.media_url } : { kind: "emoji", value: row.body || "😂" })
+      : undefined,
     ts: new Date(row.created_at).getTime(),
     senderName: state.profilesById.get(row.sender_id)?.display_name,
   };
 }
+const messagePreviewText = (row) => {
+  if (row.kind === "image") return "📷 Foto";
+  if (row.kind === "video") return "🎬 Vídeo";
+  if (row.kind === "video_note") return "⭕ Vídeo bola";
+  if (row.kind === "sticker") return row.media_url ? "Figurinha" : (row.body || "Figurinha");
+  return String(row.body || "").slice(0, 60);
+};
 
 // Mensagens simuladas dos amigos mútuos (só modo demo).
 const REPLIES = [
@@ -1934,48 +1982,347 @@ function maybeReply() {
   }, 1500 + Math.random() * 2500);
 }
 
-// ---------- Figurinhas (locais por enquanto, nos dois modos) ----------
+// ---------- Chat estilo Telegram: mídia, vídeo bola e figurinhas ----------
+// Anexos e vídeo bola sobem para o bucket chat-media (migration-008);
+// figurinhas importadas ficam na conta (tabela stickers) e aparecem em
+// qualquer aparelho. No demo, tudo é simulado com data/object URLs.
+const CHAT_MEDIA_MAX_BYTES = 25 * 1024 * 1024; // limite do bucket/plano grátis
+let pendingChatMedia = null; // { file, kind: image|video|video_note, previewUrl }
+
+async function ensureChatReady() {
+  if (mode === "demo") return true;
+  if (!state.globalCircleId) await ensureGlobalChat().catch((err) => console.error(err));
+  if (!state.globalCircleId) {
+    toast("Chat geral ainda carregando… tenta de novo em instantes.", true);
+    return false;
+  }
+  return true;
+}
+async function insertChatMessage(payload) {
+  const send = () => sb.from("messages")
+    .insert({ circle_id: state.globalCircleId, sender_id: state.user.id, ...payload })
+    .select("*").single();
+  let { data, error } = await send();
+  if (error) {
+    await ensureGlobalChat();
+    await loadSocialData();
+    ({ data, error } = await send());
+  }
+  if (error) throw error;
+  addMessage(rowToMessage(data));
+  markChatRead(); renderBadge();
+  return data;
+}
+const chatMediaExt = (file) => {
+  const fromName = String(file.name || "").split(".").pop()?.toLowerCase();
+  if (fromName && /^[a-z0-9]{2,5}$/.test(fromName)) return fromName;
+  return ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
+    "image/gif": "gif", "video/mp4": "mp4", "video/webm": "webm",
+    "video/quicktime": "mov" })[file.type] || "bin";
+};
+async function uploadChatMedia(file, folder) {
+  const path = `${state.user.id}/${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${chatMediaExt(file)}`;
+  const { error } = await sb.storage.from("chat-media")
+    .upload(path, file, { contentType: file.type || "application/octet-stream", cacheControl: "3600", upsert: false });
+  if (error) throw error;
+  const { data } = sb.storage.from("chat-media").getPublicUrl(path);
+  if (!data?.publicUrl) throw new Error("Upload feito, mas não consegui pegar o link do arquivo.");
+  return data.publicUrl;
+}
+// Foto grande de celular vira JPEG de no máximo 1600px (economiza o
+// plano grátis e sobe rápido). GIF e foto já pequena passam direto.
+async function compressChatPhoto(file) {
+  if (file.type === "image/gif" || file.size < 500 * 1024) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size < 2 * 1024 * 1024) { bitmap.close?.(); return file; }
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+    return blob ? new File([blob], "foto.jpg", { type: "image/jpeg" }) : file;
+  } catch { return file; }
+}
+function closeAttachMenu() {
+  $("#chat-attach-menu").hidden = true;
+  $("#btn-chat-plus").setAttribute("aria-expanded", "false");
+}
+$("#btn-chat-plus")?.addEventListener("click", () => {
+  const menu = $("#chat-attach-menu");
+  menu.hidden = !menu.hidden;
+  $("#btn-chat-plus").setAttribute("aria-expanded", String(!menu.hidden));
+  if (!menu.hidden) { drawer.hidden = true; $("#btn-stickers").setAttribute("aria-expanded", "false"); }
+});
+$("#btn-attach-media")?.addEventListener("click", () => { closeAttachMenu(); $("#chat-media-input").click(); });
+$("#btn-attach-stickers")?.addEventListener("click", () => {
+  closeAttachMenu();
+  drawer.hidden = false;
+  $("#btn-stickers").setAttribute("aria-expanded", "true");
+  renderStickers();
+});
+function clearPendingChatMedia() {
+  if (pendingChatMedia?.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(pendingChatMedia.previewUrl);
+  pendingChatMedia = null;
+  $("#chat-media-preview").hidden = true;
+  $("#chat-media-preview-body").innerHTML = "";
+  $("#chat-media-caption").value = "";
+  $("#chat-media-status").textContent = "";
+}
+function showPendingChatMedia(file, kind) {
+  clearPendingChatMedia();
+  const previewUrl = URL.createObjectURL(file);
+  pendingChatMedia = { file, kind, previewUrl };
+  $("#chat-media-preview-body").innerHTML = kind === "image"
+    ? `<img src="${previewUrl}" alt="Prévia da foto">`
+    : `<video src="${previewUrl}" controls playsinline></video>`;
+  $("#chat-media-preview").hidden = false;
+  $("#chat-media-status").textContent = file.size > CHAT_MEDIA_MAX_BYTES
+    ? "Arquivo maior que 25 MB — escolhe um menor." : "";
+}
+$("#chat-media-input")?.addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  if (!/^(image|video)\//.test(file.type)) { toast("Só dá para enviar foto ou vídeo.", true); return; }
+  if (file.size > CHAT_MEDIA_MAX_BYTES) { toast("Arquivo maior que 25 MB — escolhe um menor.", true); return; }
+  showPendingChatMedia(file, file.type.startsWith("image/") ? "image" : "video");
+});
+$("#btn-cancel-media")?.addEventListener("click", clearPendingChatMedia);
+$("#btn-send-media")?.addEventListener("click", async () => {
+  if (!pendingChatMedia) return;
+  const { file, kind, previewUrl } = pendingChatMedia;
+  const caption = $("#chat-media-caption").value.trim();
+  const btn = $("#btn-send-media");
+  btn.disabled = true; btn.textContent = "Enviando…";
+  $("#chat-media-status").textContent = "Enviando…";
+  try {
+    if (mode === "demo") {
+      addMessage({ from: "me", type: kind, text: caption, mediaUrl: previewUrl });
+      pendingChatMedia = null; // mantém a object URL viva na mensagem
+      $("#chat-media-preview").hidden = true;
+      $("#chat-media-caption").value = "";
+      maybeReply();
+      return;
+    }
+    if (!(await ensureChatReady())) return;
+    const toUpload = kind === "image" ? await compressChatPhoto(file) : file;
+    const url = await uploadChatMedia(toUpload, kind === "image" ? "fotos" : "videos");
+    await insertChatMessage({ kind, media_url: url, body: caption || null });
+    clearPendingChatMedia();
+  } catch (err) {
+    // Prévia continua aberta: nada se perde, é só tentar de novo.
+    $("#chat-media-status").textContent = "Não enviou. Confere a conexão e toca em Enviar de novo.";
+    toast(friendlyError(err, "Não consegui enviar. Se o banco ainda não foi atualizado (migration-008), avisa o Vitor."), true);
+  } finally {
+    btn.disabled = false; btn.textContent = "Enviar";
+  }
+});
+
+// ----- Vídeo bola (video note redondo, até 60s) -----
+let videoNoteStream = null, videoNoteRecorder = null, videoNoteChunks = [];
+let videoNoteBlob = null, videoNoteTimerId = null, videoNoteStartedAt = 0;
+function stopVideoNoteStream() {
+  videoNoteStream?.getTracks().forEach((t) => t.stop());
+  videoNoteStream = null;
+  clearInterval(videoNoteTimerId);
+}
+function closeVideoNote() {
+  if (videoNoteRecorder?.state === "recording") videoNoteRecorder.stop();
+  stopVideoNoteStream();
+  videoNoteBlob = null;
+  const preview = $("#video-note-preview");
+  preview.pause(); preview.removeAttribute("src"); preview.load();
+  preview.hidden = true; preview.muted = true; preview.controls = false;
+  $("#video-note-placeholder").hidden = false;
+  $("#video-note-timer").hidden = true;
+  $("#btn-record-video-note").hidden = false;
+  $("#btn-record-video-note").textContent = "● Gravar";
+  $("#btn-send-video-note").hidden = true;
+  $("#video-note-status").textContent = "Até 60 segundos.";
+  $("#video-note-modal").hidden = true;
+}
+$("#btn-video-note")?.addEventListener("click", async () => {
+  closeAttachMenu();
+  $("#video-note-modal").hidden = false;
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    $("#video-note-status").textContent = "Este navegador não grava vídeo aqui. Tenta pelo Chrome/Safari atualizado ou anexa um vídeo da galeria.";
+    $("#btn-record-video-note").disabled = true;
+    return;
+  }
+  $("#btn-record-video-note").disabled = false;
+  try {
+    videoNoteStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 480 } },
+      audio: true,
+    });
+    const preview = $("#video-note-preview");
+    preview.srcObject = videoNoteStream;
+    preview.muted = true; preview.hidden = false;
+    $("#video-note-placeholder").hidden = true;
+    await preview.play().catch(() => {});
+    $("#video-note-status").textContent = "Pronto. Toca em Gravar quando quiser.";
+  } catch (err) {
+    console.error(err);
+    $("#video-note-status").textContent = "Sem permissão de câmera/microfone. Libera nas configurações do navegador/app e tenta de novo.";
+  }
+});
+$("#btn-cancel-video-note")?.addEventListener("click", closeVideoNote);
+$("#video-note-modal")?.addEventListener("click", (e) => {
+  if (e.target.id === "video-note-modal") closeVideoNote();
+});
+$("#btn-record-video-note")?.addEventListener("click", () => {
+  if (videoNoteRecorder?.state === "recording") { videoNoteRecorder.stop(); return; }
+  if (!videoNoteStream) { toast("A câmera ainda não abriu.", true); return; }
+  const mime = ["video/mp4", "video/webm;codecs=vp9,opus", "video/webm"]
+    .find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+  videoNoteChunks = []; videoNoteBlob = null;
+  videoNoteRecorder = new MediaRecorder(videoNoteStream,
+    mime ? { mimeType: mime, videoBitsPerSecond: 800_000 } : undefined);
+  videoNoteRecorder.ondataavailable = (e) => { if (e.data.size) videoNoteChunks.push(e.data); };
+  videoNoteRecorder.onstop = () => {
+    clearInterval(videoNoteTimerId);
+    const type = videoNoteRecorder.mimeType || mime || "video/webm";
+    videoNoteBlob = new Blob(videoNoteChunks, { type });
+    stopVideoNoteStream();
+    const preview = $("#video-note-preview");
+    preview.srcObject = null;
+    preview.src = URL.createObjectURL(videoNoteBlob);
+    preview.muted = false; preview.controls = true; preview.loop = true;
+    preview.play().catch(() => {});
+    $("#btn-record-video-note").hidden = true;
+    $("#btn-send-video-note").hidden = false;
+    $("#video-note-status").textContent = "Ficou bom? Envia ou cancela e grava outro.";
+  };
+  videoNoteRecorder.start(250);
+  videoNoteStartedAt = Date.now();
+  const timer = $("#video-note-timer");
+  timer.hidden = false; timer.textContent = "0:00";
+  videoNoteTimerId = setInterval(() => {
+    const secs = Math.floor((Date.now() - videoNoteStartedAt) / 1000);
+    timer.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+    if (secs >= 60 && videoNoteRecorder?.state === "recording") videoNoteRecorder.stop();
+  }, 250);
+  $("#btn-record-video-note").textContent = "■ Parar";
+  $("#video-note-status").textContent = "Gravando… toca em Parar quando terminar.";
+});
+$("#btn-send-video-note")?.addEventListener("click", async () => {
+  if (!videoNoteBlob) return;
+  const btn = $("#btn-send-video-note");
+  btn.disabled = true; btn.textContent = "Enviando…";
+  try {
+    const ext = videoNoteBlob.type.includes("mp4") ? "mp4" : "webm";
+    const file = new File([videoNoteBlob], `video-bola.${ext}`, { type: videoNoteBlob.type });
+    if (mode === "demo") {
+      addMessage({ from: "me", type: "video_note", mediaUrl: URL.createObjectURL(file) });
+      closeVideoNote(); maybeReply(); return;
+    }
+    if (!(await ensureChatReady())) return;
+    const url = await uploadChatMedia(file, "video-bola");
+    await insertChatMessage({ kind: "video_note", media_url: url, body: null });
+    closeVideoNote();
+  } catch (err) {
+    toast(friendlyError(err, "Não consegui enviar o vídeo bola. Tenta de novo?"), true);
+  } finally {
+    btn.disabled = false; btn.textContent = "Enviar";
+  }
+});
+
+// ----- Figurinhas sincronizadas na conta -----
 const drawer = $("#sticker-drawer");
 $("#btn-stickers").addEventListener("click", () => {
   drawer.hidden = !drawer.hidden;
   $("#btn-stickers").setAttribute("aria-expanded", String(!drawer.hidden));
-  if (!drawer.hidden) renderStickers();
+  if (!drawer.hidden) { closeAttachMenu(); renderStickers(); }
 });
-function sendSticker(sticker) {
-  // MVP: figurinha ainda não sincroniza — aparece só neste aparelho.
-  addMessage({ from: "me", type: "sticker", sticker }, { persistDemo: mode === "demo" });
-  if (mode === "real") toast("Figurinha só neste aparelho por enquanto (sincronizar vem depois).");
-  maybeReply();
+async function loadMyStickers() {
+  if (mode !== "real" || !sb || !state.user) return;
+  const { data, error } = await sb.from("stickers")
+    .select("id, url, pack_name, created_at")
+    .eq("owner_id", state.user.id)
+    .order("created_at", { ascending: false })
+    .limit(300);
+  if (error) { console.warn("Figurinhas da conta indisponíveis (migration-008 pendente?):", error); return; }
+  state.myStickers = (data || []).map((r) => ({ id: r.id, url: r.url, packName: r.pack_name }));
+  if (!drawer.hidden) renderStickers();
+}
+async function sendSticker(sticker) {
+  if (mode === "demo") {
+    addMessage({ from: "me", type: "sticker", sticker });
+    maybeReply();
+    return;
+  }
+  if (!(await ensureChatReady())) return;
+  try {
+    await insertChatMessage(sticker.kind === "img"
+      ? { kind: "sticker", media_url: sticker.src, body: null }
+      : { kind: "sticker", media_url: null, body: sticker.value });
+  } catch (err) {
+    toast(friendlyError(err, "Figurinha não enviada. Se o banco ainda não foi atualizado (migration-008), avisa o Vitor."), true);
+  }
 }
 function renderStickers() {
   const builtin = BUILTIN_STICKERS.map((emoji) =>
     `<button type="button" class="sticker-cell" data-emoji="${emoji}" aria-label="Enviar figurinha ${emoji}">${emoji}</button>`).join("");
-  const custom = state.customStickers.map((src, i) =>
-    `<button type="button" class="sticker-cell" data-custom="${i}" aria-label="Enviar minha figurinha ${i + 1}"><img src="${src}" alt=""></button>`).join("");
-  $("#sticker-grid").innerHTML = custom + builtin;
+  const mine = mode === "real"
+    ? state.myStickers.map((st, i) =>
+      `<button type="button" class="sticker-cell" data-my-sticker="${i}" title="${esc(st.packName || "Minha figurinha")}" aria-label="Enviar figurinha ${esc(st.packName || i + 1)}"><img src="${esc(st.url)}" alt="" loading="lazy"></button>`).join("")
+    : state.customStickers.map((src, i) =>
+      `<button type="button" class="sticker-cell" data-custom="${i}" aria-label="Enviar minha figurinha ${i + 1}"><img src="${src}" alt=""></button>`).join("");
+  $("#sticker-grid").innerHTML = mine + builtin;
   $$("#sticker-grid [data-emoji]").forEach((btn) => btn.addEventListener("click", () =>
     sendSticker({ kind: "emoji", value: btn.dataset.emoji })));
+  $$("#sticker-grid [data-my-sticker]").forEach((btn) => btn.addEventListener("click", () =>
+    sendSticker({ kind: "img", src: state.myStickers[Number(btn.dataset.mySticker)].url })));
   $$("#sticker-grid [data-custom]").forEach((btn) => btn.addEventListener("click", () =>
     sendSticker({ kind: "img", src: state.customStickers[Number(btn.dataset.custom)] })));
 }
-$("#sticker-upload").addEventListener("change", (e) => {
-  [...e.target.files].forEach((file) => {
-    if (!/^image\/(webp|png|jpeg)$/.test(file.type)) {
-      toast(`"${file.name}" não é .webp, .png ou .jpg — pulando.`, true); return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      state.customStickers.unshift(reader.result);
-      if (!saveJSON("bc_custom_stickers", state.customStickers)) {
-        state.customStickers.shift();
-        toast("Sem espaço no armazenamento local para essa figurinha. Tente uma menor (figurinhas do WhatsApp costumam ter ~30 KB).", true);
-        return;
-      }
-      renderStickers();
-    };
-    reader.readAsDataURL(file);
-  });
+$("#sticker-upload").addEventListener("change", async (e) => {
+  const files = [...e.target.files];
   e.target.value = "";
+  const packName = $("#sticker-pack-name").value.trim() || null;
+  let imported = 0;
+  for (const file of files) {
+    if (!/^image\/(webp|png|jpeg|gif)$/.test(file.type)) {
+      toast(`"${file.name}" não é .webp, .png, .jpg ou .gif — pulando.`, true); continue;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast(`"${file.name}" passa de 2 MB — figurinha precisa ser leve, pulando.`, true); continue;
+    }
+    try {
+      if (mode === "demo") {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        state.customStickers.unshift(dataUrl);
+        if (!saveJSON("bc_custom_stickers", state.customStickers)) {
+          state.customStickers.shift();
+          throw new Error("Sem espaço no armazenamento local para essa figurinha.");
+        }
+      } else {
+        if (!state.user) throw new Error("Você precisa estar logado para importar figurinhas.");
+        const url = await uploadChatMedia(file, "stickers");
+        const { data, error } = await sb.from("stickers")
+          .insert({ owner_id: state.user.id, url, pack_name: packName })
+          .select("id, url, pack_name").single();
+        if (error) throw error;
+        state.myStickers.unshift({ id: data.id, url: data.url, packName: data.pack_name });
+      }
+      imported++;
+    } catch (err) {
+      toast(friendlyError(err, `Não consegui importar "${file.name}".`), true);
+    }
+  }
+  if (imported) {
+    $("#sticker-pack-name").value = "";
+    toast(imported === 1 ? "Figurinha importada! 🎉" : `${imported} figurinhas importadas! 🎉`);
+    renderStickers();
+  }
 });
 
 // ============================================================================
@@ -2049,7 +2396,6 @@ async function initRealMode() {
   });
   renderRememberedAccount();
   setAuthMode(rememberedAccount() ? "returning" : "new");
-  $("#sticker-local-note").hidden = false;
 
   sb.auth.onAuthStateChange((_event, session) => {
     // setTimeout evita travar o callback de auth com chamadas ao Supabase.
@@ -2311,6 +2657,7 @@ async function loadSocialData() {
   renderPeople();
   syncMarkers();
   await loadMessages();
+  loadMyStickers().catch((err) => console.error(err));
 }
 
 async function refreshChat() {
@@ -2324,7 +2671,7 @@ async function refreshChat() {
 async function loadMessages() {
   if (!state.globalCircleId) { state.messages = []; renderMessages(); renderChatMembers(); return; }
   const { data, error } = await sb.from("messages")
-    .select("id, circle_id, sender_id, body, created_at")
+    .select("*")
     .eq("circle_id", state.globalCircleId)
     .order("created_at", { ascending: false })
     .limit(100);
@@ -2333,8 +2680,7 @@ async function loadMessages() {
     return;
   }
   const rows = (data || []).reverse();
-  const localStickers = state.messages.filter((m) => m.type === "sticker");
-  state.messages = rows.map(rowToMessage).concat(localStickers);
+  state.messages = rows.map(rowToMessage);
   if (state.activeScreen === "chat") {
     markChatRead();
   } else {
@@ -2383,7 +2729,7 @@ function subscribeRealtime() {
       addMessage(msg); // badge/toast conforme a aba ativa
       if (state.activeScreen !== "chat") {
         const sender = state.profilesById.get(row.sender_id)?.display_name || "Alguém";
-        toast(`💬 ${sender}: ${row.body.slice(0, 60)}`);
+        toast(`💬 ${sender}: ${messagePreviewText(row)}`);
       }
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "contact_emojis" }, (payload) => {

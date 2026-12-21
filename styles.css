@@ -1378,3 +1378,162 @@ input[type="search"], textarea, select {
   row-gap: var(--space-2);
 }
 .list .pill { flex: none; }
+
+/* ============================================================
+   23. CENTRALIZAÇÃO GERAL + CHAT ESTILO TELEGRAM
+   ============================================================ */
+/* Letra dentro de caixa sempre no centro: botões, selos, chips,
+   segmentados, abas e ações. Listas/mensagens seguem à esquerda. */
+button.primary, button.ghost, .upload-btn, .pill, .badge,
+.segmented .seg, .tab, .fab, .demo-banner, .toast,
+.modal-main-btn, .invite-link-btn, .password-toggle-btn,
+.person-actions button, .chat-send-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.2;
+}
+button.primary, button.ghost { gap: 7px; }
+.pill, .badge { line-height: 1.25; }
+.segmented .seg { flex: 1; }
+.tab { display: flex; }
+.avatar, .pin-avatar, .sticker-cell, .emoji-cell {
+  display: flex; align-items: center; justify-content: center;
+  text-align: center; line-height: 1;
+}
+.chat-head { text-align: center; }
+.chat-head p { text-align: center; }
+#sticker-drawer > .row.between { align-items: center; }
+.sticker-import-row { margin-top: var(--space-3); }
+.sticker-import-row input { width: 100%; min-height: 44px; padding: 0 14px; }
+
+/* Compositor organizado: figurinha, +, campo e enviar sem apertar.
+   Em celular estreito o "Enviar" vira só o aviãozinho. */
+#btn-chat-plus {
+  width: 46px; height: 46px; flex: none; padding: 0;
+  border: 0; border-radius: 50%;
+  background: var(--surface-2); color: var(--primary-strong);
+  display: flex; align-items: center; justify-content: center;
+}
+#btn-chat-plus svg { width: 24px; height: 24px; display: block; }
+#btn-chat-plus[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--primary) 22%, var(--surface));
+  box-shadow: inset 0 0 0 2px var(--sticker-ring), var(--shadow-sm);
+}
+.chat-bar input[type="text"] { flex: 1; min-width: 0; }
+@media (max-width: 420px) {
+  .chat-send-btn { width: 46px; padding: 0; border-radius: 50%; }
+  .chat-send-btn span { display: none; }
+  #btn-stickers, #btn-chat-plus { width: 42px; height: 42px; }
+}
+
+/* Menu do + (foto/vídeo, vídeo bola, figurinhas) */
+.chat-attach-menu {
+  display: grid; gap: var(--space-2);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
+  padding: var(--space-3); margin: var(--space-2) 0;
+  animation: screen-in var(--dur-med) var(--ease-soft);
+}
+.chat-attach-menu[hidden] { display: none; }
+.chat-attach-menu button {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: 48px; padding: 10px 16px;
+  border: 0; border-radius: var(--radius-pill);
+  background: var(--surface-2); color: var(--text);
+  font-weight: 800; text-align: center;
+}
+
+/* Prévia do anexo antes de enviar */
+.chat-media-preview {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
+  padding: var(--space-3); margin: var(--space-2) 0;
+  display: grid; gap: var(--space-3); justify-items: center;
+  animation: screen-in var(--dur-med) var(--ease-soft);
+}
+.chat-media-preview[hidden] { display: none; }
+.chat-media-preview-body img, .chat-media-preview-body video {
+  display: block; max-width: 100%; max-height: 300px;
+  border-radius: var(--radius-md); object-fit: contain;
+}
+.chat-media-preview input { width: 100%; min-height: 44px; padding: 0 14px; }
+.chat-media-preview-actions {
+  display: flex; gap: var(--space-2); justify-content: center; flex-wrap: wrap;
+}
+.chat-media-preview-actions .primary,
+.chat-media-preview-actions .ghost { min-height: 46px; padding: 10px 22px; }
+.chat-media-status { margin: 0; text-align: center; }
+.chat-media-status:empty { display: none; }
+
+/* Mídia dentro da mensagem */
+.msg.media { padding: 6px; }
+.msg.media .who { padding: 3px 8px 0; }
+.msg-photo-btn {
+  display: block; padding: 0; border: 0; background: transparent;
+  border-radius: 16px; overflow: hidden; cursor: zoom-in; line-height: 0;
+}
+.msg-photo-btn img {
+  display: block; width: min(68vw, 340px); max-height: 420px;
+  object-fit: cover; border-radius: 16px;
+}
+.msg-video {
+  display: block; width: min(68vw, 340px); max-height: 420px;
+  border-radius: 16px; background: #000;
+}
+.msg-caption { padding: 7px 10px 4px; text-align: left; overflow-wrap: anywhere; }
+.msg.video-note {
+  background: transparent; border: 0; box-shadow: none; padding: 0;
+  text-align: center;
+}
+.msg.video-note .who { text-align: center; width: 100%; }
+.video-note-btn {
+  position: relative; display: block; padding: 0; border: 0;
+  background: transparent; border-radius: 50%; cursor: pointer; line-height: 0;
+}
+.video-note-btn video {
+  width: 190px; height: 190px; object-fit: cover; border-radius: 50%;
+  background: #000; display: block;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .28);
+}
+.video-note-play {
+  position: absolute; inset: 0; display: flex;
+  align-items: center; justify-content: center;
+  color: #fff; font-size: 44px; line-height: 1;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .55);
+  pointer-events: none;
+}
+.video-note-play[hidden] { display: none; }
+.msg.video-note .msg-caption { text-align: center; }
+
+/* Foto ampliada */
+.media-viewer-card { max-width: min(94vw, 640px); }
+.media-viewer-card img {
+  display: block; width: 100%; max-height: 72dvh;
+  object-fit: contain; border-radius: var(--radius-md);
+}
+
+/* Gravador de vídeo bola */
+.video-note-stage {
+  position: relative; width: 240px; height: 240px; margin: var(--space-3) auto;
+  border-radius: 50%; overflow: hidden; background: var(--surface-2);
+  display: flex; align-items: center; justify-content: center; text-align: center;
+}
+.video-note-stage video {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+}
+.video-note-stage video[hidden] { display: none; }
+#video-note-placeholder { padding: var(--space-4); text-align: center; }
+.video-note-timer {
+  position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+  background: rgba(0, 0, 0, .55); color: #fff; font-weight: 800;
+  padding: 3px 12px; border-radius: var(--radius-pill); line-height: 1.3;
+}
+.video-note-actions {
+  display: flex; gap: var(--space-2); justify-content: center; flex-wrap: wrap;
+  margin-top: var(--space-3);
+}
+.video-note-actions .primary, .video-note-actions .ghost {
+  min-height: 48px; padding: 10px 22px;
+}
