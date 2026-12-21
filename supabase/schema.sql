@@ -482,6 +482,46 @@ begin
 end;
 $$;
 
+-- Adicionar amigo por e-mail (migration-007): devolve só o perfil
+-- público de quem tem EXATAMENTE esse e-mail na conta (case-insensitive,
+-- com trim). E-mails não são listáveis nem buscáveis em massa, e o
+-- e-mail em si nunca é retornado. Só authenticated executa.
+create or replace function public.buscar_perfil_por_email(p_email text)
+returns table (
+  id           uuid,
+  display_name text,
+  code         text,
+  avatar_emoji text,
+  avatar_url   text,
+  color        text
+)
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Faça login para continuar.';
+  end if;
+
+  if p_email is null or btrim(p_email) = '' then
+    return;
+  end if;
+
+  return query
+  select p.id,
+         p.display_name,
+         p.invite_code,
+         p.emoji,
+         p.avatar_url,
+         p.avatar_color
+  from public.profiles p
+  join auth.users u on u.id = p.id
+  where lower(btrim(u.email)) = lower(btrim(p_email))
+  limit 1;
+end;
+$$;
+
 -- Perfil novo entra automaticamente no chat geral.
 create or replace function public.join_global_chat_on_new_profile()
 returns trigger
@@ -734,6 +774,7 @@ revoke all on function public.ensure_my_circle()               from public, anon
 revoke all on function public.ensure_circle_for(uuid)          from public, anon, authenticated;
 revoke all on function public.join_circle_by_token(text)       from public, anon;
 revoke all on function public.accept_friendship(uuid)          from public, anon;
+revoke all on function public.buscar_perfil_por_email(text)    from public, anon;
 revoke all on function public.join_global_chat_on_new_profile() from public, anon, authenticated;
 
 grant execute on function public.are_mutual_friends(uuid, uuid) to authenticated;
@@ -745,6 +786,7 @@ grant execute on function public.ensure_global_chat()           to authenticated
 grant execute on function public.ensure_my_circle()             to authenticated;
 grant execute on function public.join_circle_by_token(text)     to authenticated;
 grant execute on function public.accept_friendship(uuid)        to authenticated;
+grant execute on function public.buscar_perfil_por_email(text)  to authenticated;
 -- ensure_global_chat_for / ensure_circle_for / trigger: sem grant direto,
 -- só rodam de dentro das RPCs e do trigger (SECURITY DEFINER).
 
@@ -928,5 +970,6 @@ create policy "avatars_delete_own"
 -- Banco já existente? Rode as migrations que faltarem, em ordem:
 -- supabase/migration-002.sql (emojis), supabase/migration-003.sql
 -- (chat geral único), supabase/migration-004.sql (notificações),
--- supabase/migration-005.sql (foto de perfil) e
--- supabase/migration-006.sql (estado "já tem senha" no perfil).
+-- supabase/migration-005.sql (foto de perfil),
+-- supabase/migration-006.sql (estado "já tem senha" no perfil) e
+-- supabase/migration-007.sql (adicionar amigo por e-mail).

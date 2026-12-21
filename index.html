@@ -144,11 +144,13 @@
       <section id="screen-pessoas" class="screen" aria-label="Pessoas">
         <div class="card">
           <h2>Adicionar amigo</h2>
-          <p class="muted" id="add-friend-help">A localização aparece quando a pessoa aceitar.</p>
+          <p class="muted" id="add-friend-help">Busca pelo nome, código ou e-mail. A localização aparece quando a pessoa aceitar.</p>
           <form id="add-friend-form" class="row gap">
-            <input id="add-friend-input" type="text" placeholder="maria#1234" autocomplete="off" required>
-            <button class="primary" type="submit">Adicionar</button>
+            <input id="add-friend-input" type="text" placeholder="Nome, nome#1234 ou e-mail" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+            <button class="primary" id="btn-search-friend" type="submit">Buscar</button>
           </form>
+          <p class="muted small" id="friend-search-status" hidden></p>
+          <ul id="friend-search-results" class="list friend-search-results"></ul>
           <p class="muted small">Seu código para compartilhar: <strong id="my-code">vitor#2026</strong></p>
         </div>
 
