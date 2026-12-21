@@ -1160,11 +1160,13 @@ html, body { overflow-x: clip; }
    inferior, sem invadir a sheet nem a atribuição do mapa */
 #btn-my-location {
   right: var(--space-3);
-  bottom: var(--space-3);
+  /* Acima da linha de atribuição do mapa (Leaflet/Esri/OSM), sem
+     ficar por cima das letras dela */
+  bottom: 36px;
   max-width: calc(100% - 2 * var(--space-3));
 }
 /* Card da pessoa: acima do botão, também todo dentro do mapa */
-.map-person-card { bottom: 76px; }
+.map-person-card { bottom: 98px; }
 @media (max-width: 420px) {
   #map, #map-fallback {
     height: clamp(280px, 50dvh, 520px);
