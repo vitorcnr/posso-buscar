@@ -169,7 +169,7 @@
       <section id="screen-chat" class="screen" aria-label="Chat geral">
         <div class="chat-head card">
           <strong>💬 Chat geral</strong>
-          <p class="muted small" id="chat-members"></p>
+          <span class="muted small" id="chat-members"></span>
         </div>
         <div id="chat-messages" aria-live="polite"></div>
 
@@ -191,6 +191,7 @@
         <div id="chat-attach-menu" class="chat-attach-menu" hidden>
           <button type="button" id="btn-attach-media"><span aria-hidden="true">🖼️</span>Foto ou vídeo</button>
           <button type="button" id="btn-video-note"><span aria-hidden="true">⭕</span>Vídeo bola</button>
+          <button type="button" id="btn-attach-audio"><span aria-hidden="true">🎙️</span>Áudio</button>
           <button type="button" id="btn-attach-stickers"><span aria-hidden="true">😄</span>Figurinhas</button>
         </div>
 
@@ -208,7 +209,8 @@
           <button type="button" id="btn-stickers" aria-label="Abrir figurinhas" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="8.8" cy="10" r="1.15" fill="currentColor" stroke="none"/><circle cx="15.2" cy="10" r="1.15" fill="currentColor" stroke="none"/><path d="M8.2 14.2c.9 1.5 2.2 2.3 3.8 2.3s2.9-.8 3.8-2.3"/></svg></button>
           <button type="button" id="btn-chat-plus" aria-label="Anexar foto, vídeo ou vídeo bola" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
           <input id="chat-input" type="text" placeholder="Mensagem…" autocomplete="off">
-          <button class="primary chat-send-btn" type="submit" aria-label="Enviar mensagem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10.2 13.8"/><path d="M21 3 14.8 21l-4.6-7.2L3 9.2 21 3Z"/></svg><span>Enviar</span></button>
+          <button type="button" id="btn-chat-mic" aria-label="Gravar áudio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5"/></svg></button>
+          <button class="primary chat-send-btn" type="submit" aria-label="Enviar mensagem" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10.2 13.8"/><path d="M21 3 14.8 21l-4.6-7.2L3 9.2 21 3Z"/></svg><span>Enviar</span></button>
           <input id="chat-media-input" type="file" accept="image/*,video/*" hidden>
         </form>
       </section>
@@ -345,7 +347,9 @@
         <h2 id="video-note-title">Vídeo bola</h2>
         <div class="video-note-stage">
           <video id="video-note-preview" playsinline muted hidden></video>
+          <canvas id="video-note-canvas" width="480" height="480" hidden></canvas>
           <p class="muted" id="video-note-placeholder">A câmera abre aqui, redondinha.</p>
+          <button type="button" id="btn-flip-video-note" class="video-note-flip" aria-label="Virar a câmera" title="Virar a câmera" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4h-4"/></svg></button>
           <span class="video-note-timer" id="video-note-timer" hidden>0:00</span>
         </div>
         <p class="muted small" id="video-note-status" aria-live="polite">Até 60 segundos.</p>
@@ -353,6 +357,21 @@
           <button class="ghost" type="button" id="btn-cancel-video-note">Cancelar</button>
           <button class="primary" type="button" id="btn-record-video-note">● Gravar</button>
           <button class="primary" type="button" id="btn-send-video-note" hidden>Enviar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ POPUP: MENSAGEM DE VOZ ============ -->
+    <div id="audio-note-modal" class="modal-backdrop" hidden>
+      <div class="modal-card audio-note-card" role="dialog" aria-modal="true" aria-labelledby="audio-note-title">
+        <h2 id="audio-note-title">Mensagem de voz</h2>
+        <div class="audio-note-stage" aria-hidden="true"><span id="audio-note-dot"></span><span id="audio-note-timer">0:00</span></div>
+        <audio id="audio-note-preview" controls preload="metadata" hidden></audio>
+        <p class="muted small" id="audio-note-status" aria-live="polite">Toca em Gravar e fala pertinho do microfone.</p>
+        <div class="video-note-actions">
+          <button class="ghost" type="button" id="btn-cancel-audio-note">Cancelar</button>
+          <button class="primary" type="button" id="btn-record-audio-note">● Gravar</button>
+          <button class="primary" type="button" id="btn-send-audio-note" hidden>Enviar</button>
         </div>
       </div>
     </div>
