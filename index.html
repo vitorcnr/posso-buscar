@@ -152,6 +152,7 @@
           <p class="muted small" id="friend-search-status" hidden></p>
           <ul id="friend-search-results" class="list friend-search-results"></ul>
           <p class="muted small">Seu código para compartilhar: <strong id="my-code">vitor#2026</strong></p>
+          <button class="ghost invite-link-btn" type="button" id="btn-copy-invite">Copiar link de convite</button>
         </div>
 
         <h2 class="section-title">Amigos mútuos</h2>
@@ -160,6 +161,8 @@
         <h2 class="section-title">Pendentes</h2>
         <ul id="pending-list" class="list"></ul>
 
+        <h2 class="section-title">Avatar dos contatos</h2>
+        <ul id="emoji-contacts" class="list"></ul>
       </section>
 
       <!-- ============ CHAT ============ -->
@@ -183,9 +186,9 @@
         </div>
 
         <form id="chat-form" class="chat-bar">
-          <button type="button" id="btn-stickers" aria-label="Abrir figurinhas" aria-expanded="false">😊</button>
+          <button type="button" id="btn-stickers" aria-label="Abrir figurinhas" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="8.8" cy="10" r="1.15" fill="currentColor" stroke="none"/><circle cx="15.2" cy="10" r="1.15" fill="currentColor" stroke="none"/><path d="M8.2 14.2c.9 1.5 2.2 2.3 3.8 2.3s2.9-.8 3.8-2.3"/></svg></button>
           <input id="chat-input" type="text" placeholder="Mensagem…" autocomplete="off">
-          <button class="primary" type="submit">Enviar</button>
+          <button class="primary chat-send-btn" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10.2 13.8"/><path d="M21 3 14.8 21l-4.6-7.2L3 9.2 21 3Z"/></svg><span>Enviar</span></button>
         </form>
       </section>
 
@@ -230,14 +233,7 @@
           </div>
         </div>
 
-        <!-- 3. Convidar amigos -->
-        <div class="card" id="account-card" hidden>
-          <h2>Convidar amigos</h2>
-          <p class="muted">Quem abrir vira seu amigo mútuo.</p>
-          <button class="primary profile-wide-btn" type="button" id="btn-copy-invite">Copiar link de convite</button>
-        </div>
-
-        <!-- 4. Notificações -->
+        <!-- 3. Notificações -->
         <div class="card" id="notifications-card">
           <h2>Notificações</h2>
           <p class="muted">Para amigos mútuos pedirem sua atualização.</p><details class="how-it-works compact"><summary>Saiba mais</summary><p>Você recebe um aviso, toca nele e sua localização atualiza ao abrir. No iPhone, o app precisa estar na tela inicial.</p></details>
@@ -248,11 +244,7 @@
           <p class="muted small" id="notifications-status" aria-live="polite"></p>
         </div>
 
-        <!-- 5. Avatar dos contatos -->
-        <h2 class="section-title">Avatar dos contatos</h2>
-        <ul id="emoji-contacts" class="list"></ul>
-
-        <!-- 6. Conta -->
+        <!-- 4. Conta -->
         <h2 class="section-title">Conta</h2>
         <div class="card" id="password-card" hidden>
           <div class="row between gap password-summary-row">
@@ -281,7 +273,7 @@
           <details class="how-it-works compact"><summary>Saiba mais</summary><p>No iPhone, com o app fechado fica a última posição conhecida; amigos podem pedir atualização por notificação. No Android, o APK mantém a localização sempre ligada.</p></details>
         </div>
 
-        <!-- 7. Sair, separado no final -->
+        <!-- 5. Sair, separado no final -->
         <div class="sign-out-zone" id="sign-out-zone" hidden>
           <button class="ghost danger sign-out-btn" type="button" id="btn-sign-out">Sair da conta</button>
         </div>
@@ -303,6 +295,18 @@
         <p class="muted">Só amigos mútuos veem você. Dá para pausar quando quiser.</p>
         <button class="primary modal-main-btn" type="button" id="btn-enable-location">Ativar localização</button>
         <button class="ghost modal-main-btn" type="button" id="btn-dismiss-location">Agora não</button>
+      </div>
+    </div>
+
+    <!-- ============ POPUP: PERFIL DE QUEM FALOU NO CHAT ============ -->
+    <div id="person-profile-modal" class="modal-backdrop" hidden>
+      <div class="modal-card person-profile-card" role="dialog" aria-modal="true" aria-labelledby="person-profile-name">
+        <div id="person-profile-avatar" class="person-profile-avatar"></div>
+        <h2 id="person-profile-name"></h2>
+        <p class="muted small person-profile-code" id="person-profile-code"></p>
+        <p class="muted person-profile-status" id="person-profile-status"></p>
+        <div id="person-profile-action"></div>
+        <button class="ghost modal-main-btn" type="button" id="btn-close-person-profile">Fechar</button>
       </div>
     </div>
 

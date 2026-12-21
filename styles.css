@@ -653,7 +653,7 @@ input[type="text"]:focus {
   text-align: center;
 }
 .demo-banner[hidden], .toast[hidden], .auth-card[hidden],
-#account-card[hidden], #password-card[hidden], #circle-picker[hidden],
+#password-card[hidden], #circle-picker[hidden],
 #auth-returning[hidden], #auth-new[hidden], .remembered-account[hidden] { display: none; }
 
 .toast {
@@ -1267,3 +1267,86 @@ img.brand-mark {
    finas que apontam para a posição real. */
 .leaflet-marker-icon .pin-avatar { cursor: pointer; }
 .fallback-pin { cursor: pointer; }
+
+/* ============================================================
+   22. CHAT OCUPANDO A TELA + PERFIL PELO CHAT + ABAS REORGANIZADAS
+   ============================================================ */
+/* Altura descontando só o que existe: topo (78px) + tab bar
+   (72px + respiro). O compositor encosta na tab bar com ~10px
+   de respiro, sem o espaço morto que sobrava embaixo. */
+#screen-chat.active {
+  height: calc(100dvh - 172px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  min-height: 320px;
+}
+/* Sem rolagem morta da página enquanto o chat está aberto. */
+#app:has(#screen-chat.active) {
+  padding-bottom: calc(94px + env(safe-area-inset-bottom));
+}
+.chat-bar {
+  align-items: center;
+  padding: 6px;
+  margin-bottom: 0;
+}
+.chat-bar input[type="text"] {
+  height: 46px; min-height: 46px;
+  padding: 0 16px;
+}
+#btn-stickers {
+  width: 46px; height: 46px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--primary-strong);
+}
+#btn-stickers svg {
+  width: 25px; height: 25px; display: block; flex: none;
+}
+.chat-bar .chat-send-btn {
+  height: 46px; min-height: 46px;
+  padding: 0 18px;
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 7px; line-height: 1;
+}
+.chat-send-btn svg {
+  width: 18px; height: 18px; display: block; flex: none;
+}
+.chat-send-btn span { display: block; line-height: 1; }
+
+/* Nome/avatar de quem mandou a mensagem: toque abre o perfil. */
+.chat-person-btn {
+  border: 0; background: transparent; color: inherit;
+  padding: 0; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.chat-avatar-btn {
+  width: 36px; height: 36px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 0;
+}
+.chat-avatar-btn .chat-avatar { margin-bottom: 0; }
+.msg .who.chat-person-btn {
+  display: block; width: fit-content; max-width: 100%;
+  padding: 3px 0; margin: -3px 0 0;
+  text-align: left;
+}
+
+/* Sheet de perfil (só dados públicos: foto/emoji, nome e código) */
+.person-profile-avatar {
+  display: flex; justify-content: center;
+  margin-bottom: var(--space-3);
+}
+.person-profile-avatar .avatar {
+  width: 84px; height: 84px; font-size: 42px;
+}
+.person-profile-avatar .avatar.has-emoji { font-size: 46px; }
+.person-profile-code { margin: 0; font-weight: 700; }
+.person-profile-code:empty { display: none; }
+.person-profile-status { margin: var(--space-3) 0 0; }
+#person-profile-action { margin-top: var(--space-4); }
+#person-profile-action .primary { width: 100%; min-height: 52px; }
+#person-profile-action .pill { padding: 9px 16px; font-size: var(--text-sm); }
+
+/* Convite por link discreto em Pessoas (saiu do Perfil) */
+.invite-link-btn {
+  min-height: 40px; padding: 8px 14px;
+  font-size: var(--text-sm);
+  margin-top: var(--space-2);
+}
