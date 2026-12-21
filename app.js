@@ -323,6 +323,7 @@ function setAppVisible(visible) {
 // ---------- Mapa (Leaflet + Esri Light Gray simplificado, com reserva offline) ----------
 let map = null;
 const markers = new Map();
+let spiderLayer = null; // linhas dos pins separados visualmente (spiderfy)
 function pinIcon(person, isMe) {
   const highlighted = !isMe && state.selectedPersonId === person.id;
   const stale = !isMe && isStale(person);
@@ -349,8 +350,12 @@ function initMap() {
   }
   const start = myCoordsKnown() ? state.me : CENTER;
   map = L.map("map", { zoomControl: false }).setView([start.lat, start.lng], myCoordsKnown() ? 15 : 14);
-  // Arrastar o mapa desliga o "seguir você" (não recentraliza sozinho).
+  // Arrastar o mapa desliga o acompanhamento da minha posição
+  // (não recentraliza sozinho).
   map.on("dragstart", () => setFollowMe(false));
+  // A separação de pins próximos é calculada em pixels: ao mudar o
+  // zoom (ou o tamanho da tela), ela precisa ser refeita.
+  map.on("zoomend resize", () => syncMarkers());
   // Mapa simplificado estilo Find My: base cinza clarinha da Esri
   // (grátis, sem chave) + referência discreta de rótulos por cima.
   // Se os tiles falharem, cai para o OpenStreetMap padrão — o mapa
@@ -388,24 +393,143 @@ function sharedMyCoords() {
   }
   return { lat: state.me.lat, lng: state.me.lng };
 }
+// Separação visual (spiderfy) de pins muito próximos.
+//
+// A entrada usa pontos em pixels da tela ({ id, x, y }); a saída diz
+// onde cada pin deve ser DESENHADO. As coordenadas reais das pessoas
+// nunca mudam — só a posição visual do ícone, em círculo ao redor do
+// ponto real, para ninguém ficar escondido atrás de outro pin.
+function computeSpiderfyPositions(entries, bounds = null) {
+  const result = new Map(entries.map((e) => [e.id, {
+    x: e.x, y: e.y, displaced: false, centerX: e.x, centerY: e.y,
+  }]));
+  if (entries.length < 2) return result;
+
+  // Agrupa por proximidade em pixels (pin tem 46px + anel/sombra).
+  const parent = entries.map((_, i) => i);
+  const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const union = (a, b) => { parent[find(a)] = find(b); };
+  const CLOSE_PX = 54;
+  for (let i = 0; i < entries.length; i += 1) {
+    for (let j = i + 1; j < entries.length; j += 1) {
+      const dx = entries[i].x - entries[j].x;
+      const dy = entries[i].y - entries[j].y;
+      if (Math.hypot(dx, dy) < CLOSE_PX) union(i, j);
+    }
+  }
+  const groups = new Map();
+  entries.forEach((entry, i) => {
+    const root = find(i);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root).push(entry);
+  });
+
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    let centerX = group.reduce((sum, e) => sum + e.x, 0) / group.length;
+    let centerY = group.reduce((sum, e) => sum + e.y, 0) / group.length;
+    const radius = Math.max(42, Math.min(96, 38 + group.length * 4));
+    if (bounds?.width > 0 && bounds?.height > 0) {
+      // Perto da borda, desloca o círculo inteiro para dentro em vez
+      // de espremer os pins um contra o outro.
+      const margin = 30;
+      centerX = Math.min(Math.max(centerX, margin + radius),
+        Math.max(margin + radius, bounds.width - margin - radius));
+      centerY = Math.min(Math.max(centerY, margin + radius),
+        Math.max(margin + radius, bounds.height - margin - radius));
+    }
+    group.forEach((entry, i) => {
+      // Dois pins ficam lado a lado; três ou mais formam um círculo.
+      const angle = group.length === 2
+        ? (i === 0 ? Math.PI : 0)
+        : -Math.PI / 2 + (i * 2 * Math.PI) / group.length;
+      let x = centerX + Math.cos(angle) * radius;
+      let y = centerY + Math.sin(angle) * radius;
+      if (bounds?.width > 0 && bounds?.height > 0) {
+        const margin = 30;
+        x = Math.min(Math.max(x, margin), Math.max(margin, bounds.width - margin));
+        y = Math.min(Math.max(y, margin), Math.max(margin, bounds.height - margin));
+      }
+      result.set(entry.id, { x, y, displaced: true, centerX, centerY });
+    });
+  }
+  return result;
+}
+function bindMarkerClick(marker, id) {
+  if (marker._pbClickBound) return;
+  marker._pbClickBound = true;
+  marker.on("click", () => {
+    if (id === "me") return;
+    state.selectedPersonId = id;
+    setFollowMe(false);
+    renderMapPersonCard();
+    syncMarkers();
+    markers.get(id)?.openPopup();
+  });
+}
 function syncMarkers() {
   if (!map) { renderFallbackPins(); return; }
   const visible = new Set();
+  const entries = [];
+
   // Meu pin: no demo, só compartilhando; no real, sempre que eu souber onde
   // estou (é só para mim — quem recebe é controlado pelo servidor).
   const showMe = myCoordsKnown() && (mode === "real" ? state.me.realLocation : iAmSharing());
   if (showMe) {
-    visible.add("me");
     const c = mode === "real" ? state.me : sharedMyCoords();
-    if (!markers.has("me")) markers.set("me", L.marker([c.lat, c.lng], { icon: pinIcon(state.me, true) }).addTo(map).bindPopup("Você"));
-    else { markers.get("me").setLatLng([c.lat, c.lng]); markers.get("me").setIcon(pinIcon(state.me, true)); }
+    entries.push({ id: "me", person: state.me, isMe: true, lat: c.lat, lng: c.lng });
   }
   mutualFriends().filter(canSeeLocation).forEach((p) => {
-    visible.add(p.id);
-    const label = personPopupHtml(p);
-    if (!markers.has(p.id)) markers.set(p.id, L.marker([p.lat, p.lng], { icon: pinIcon(p, false) }).addTo(map).bindPopup(label));
-    else { markers.get(p.id).setLatLng([p.lat, p.lng]); markers.get(p.id).setIcon(pinIcon(p, false)); markers.get(p.id).setPopupContent(label); }
+    entries.push({ id: p.id, person: p, isMe: false, lat: p.lat, lng: p.lng });
   });
+
+  const mapSize = map.getSize();
+  const pixelEntries = entries.map((entry) => {
+    const point = map.latLngToContainerPoint([entry.lat, entry.lng]);
+    return { ...entry, x: point.x, y: point.y };
+  });
+  const positions = (mapSize.x > 0 && mapSize.y > 0)
+    ? computeSpiderfyPositions(pixelEntries, { width: mapSize.x, height: mapSize.y })
+    : new Map(pixelEntries.map((e) => [e.id, { x: e.x, y: e.y, displaced: false }]));
+
+  if (!spiderLayer) spiderLayer = L.layerGroup().addTo(map);
+  spiderLayer.clearLayers();
+
+  for (const entry of pixelEntries) {
+    visible.add(entry.id);
+    const pos = positions.get(entry.id);
+    const displayLatLng = pos?.displaced
+      ? map.containerPointToLatLng(L.point(pos.x, pos.y))
+      : L.latLng(entry.lat, entry.lng);
+    const label = entry.isMe ? "Você" : personPopupHtml(entry.person);
+    const zIndexOffset = state.selectedPersonId === entry.id ? 1000 : (entry.isMe ? 500 : 0);
+
+    if (pos?.displaced) {
+      L.polyline([[entry.lat, entry.lng], displayLatLng], {
+        color: "#2563a8", weight: 2, opacity: 0.55,
+        dashArray: "3 5", interactive: false,
+      }).addTo(spiderLayer);
+      L.circleMarker([entry.lat, entry.lng], {
+        radius: 4, color: "#fffaf0", weight: 2,
+        fillColor: "#2563a8", fillOpacity: 1, interactive: false,
+      }).addTo(spiderLayer);
+    }
+
+    if (!markers.has(entry.id)) {
+      const marker = L.marker(displayLatLng, {
+        icon: pinIcon(entry.person, entry.isMe), zIndexOffset,
+      }).addTo(map).bindPopup(label);
+      bindMarkerClick(marker, entry.id);
+      markers.set(entry.id, marker);
+    } else {
+      const marker = markers.get(entry.id);
+      marker.setLatLng(displayLatLng);
+      marker.setIcon(pinIcon(entry.person, entry.isMe));
+      marker.setPopupContent(label);
+      marker.setZIndexOffset(zIndexOffset);
+      bindMarkerClick(marker, entry.id);
+    }
+  }
   for (const [id, marker] of markers) {
     if (!visible.has(id)) { marker.remove(); markers.delete(id); }
   }
@@ -418,17 +542,39 @@ function renderFallbackPins() {
   if (!pts.length) { box.innerHTML = ""; return; }
   const lats = pts.map((p) => p.lat), lngs = pts.map((p) => p.lng);
   const span = (arr) => Math.max(...arr) - Math.min(...arr) || 0.01;
-  box.innerHTML = pts.map((p) => {
-    const x = 12 + ((p.lng - Math.min(...lngs)) / span(lngs)) * 76;
-    const y = 88 - ((p.lat - Math.min(...lats)) / span(lats)) * 68;
+  const width = box.clientWidth || 360;
+  const height = box.clientHeight || 420;
+  const pixelPts = pts.map((p) => {
+    const xPct = 12 + ((p.lng - Math.min(...lngs)) / span(lngs)) * 76;
+    const yPct = 88 - ((p.lat - Math.min(...lats)) / span(lats)) * 68;
+    return { ...p, xPct, yPct, x: (xPct / 100) * width, y: (yPct / 100) * height };
+  });
+  const positions = computeSpiderfyPositions(pixelPts, { width, height });
+  box.innerHTML = pixelPts.map((p) => {
+    const pos = positions.get(p.id);
+    const dx = Math.round((pos?.x ?? p.x) - p.x);
+    const dy = Math.round((pos?.y ?? p.y) - p.y);
+    const transform = pos?.displaced
+      ? `transform:translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px));`
+      : "";
     const visual = p.id === "me" ? myAvatarVisual() : avatarVisual(p);
     const visualClass = visual.kind === "emoji" ? " has-emoji"
       : visual.kind === "photo" ? " has-photo" : "";
     const highlighted = state.selectedPersonId === p.id;
     const stale = p.id !== "me" && isStale(p);
-    return `<div class="fallback-pin${highlighted ? " highlighted" : ""}" style="left:${x}%;top:${y}%">
+    return `<div class="fallback-pin${highlighted ? " highlighted" : ""}" data-fallback-person="${esc(p.id)}" style="left:${p.xPct}%;top:${p.yPct}%;${transform}">
       <div class="pin-avatar${highlighted ? " highlighted" : ""}${stale ? " stale" : ""}${visualClass}" style="background:${visual.kind === "photo" ? "" : p.color};margin:0 auto">${avatarInnerHtml(visual)}</div></div>`;
   }).join("");
+  box.querySelectorAll("[data-fallback-person]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const id = el.dataset.fallbackPerson;
+      if (id === "me") return;
+      state.selectedPersonId = id;
+      setFollowMe(false);
+      renderMapPersonCard();
+      renderFallbackPins();
+    });
+  });
 }
 function fitMapToPeople() {
   if (!map) return;
@@ -444,7 +590,9 @@ function setFollowMe(on) {
   const btn = $("#btn-my-location");
   btn.classList.toggle("following", on);
   btn.setAttribute("aria-pressed", String(on));
-  $("#btn-my-location-label").textContent = on ? "Seguindo você" : "Minha localização";
+  // O nome do botão não muda: o estado ativo é o preenchimento azul.
+  $("#btn-my-location-label").textContent = "Minha localização";
+  btn.title = on ? "Minha localização (centralizado)" : "Minha localização";
 }
 function centerOnMe(zoom) {
   if (!map || !myCoordsKnown()) return;
@@ -482,7 +630,7 @@ function applyMyPosition(pos, { forceSend = false } = {}) {
   state.me.realLocation = true;
   saveJSON("pb_last_coords", { lat: state.me.lat, lng: state.me.lng });
   syncMarkers(); renderPeople();
-  // Na abertura (e enquanto "seguir" estiver ligado), o mapa abre em mim.
+  // Na abertura (e enquanto o acompanhamento estiver ligado), o mapa abre em mim.
   if (state.followMe && map && state.activeScreen === "mapa") {
     centerOnMe(state.hasCenteredOnMe ? undefined : 15);
     state.hasCenteredOnMe = true;
@@ -504,7 +652,7 @@ function focusPerson(id) {
     return;
   }
   state.selectedPersonId = id;
-  setFollowMe(false); // focar num amigo pausa o "seguir você"
+  setFollowMe(false); // focar num amigo pausa o acompanhamento
   showScreen("mapa");
   syncMarkers(); renderMapPersonCard();
   if (map) {

@@ -1138,7 +1138,7 @@ html, body { overflow-x: clip; }
 }
 
 /* Mapa e sheet empilhados, sem um por cima do outro (antes a sheet
-   subia -24px sobre o mapa e cortava o botão "Seguindo você").
+   subia -24px sobre o mapa e cortava o botão de localização).
    O mapa termina onde a sheet começa, com respiro entre os dois. */
 #screen-mapa.active {
   display: flex; flex-direction: column;
@@ -1226,3 +1226,44 @@ img.brand-mark {
 @media (max-width: 380px) {
   .auth-card .password-visibility-btn { min-width: 92px; }
 }
+
+/* ============================================================
+   21. MAPA MAIS ALTO + BOTÃO DE LOCALIZAÇÃO CLARO
+   ============================================================ */
+/* Mais comprimento para o mapa, ainda deixando a lista de pessoas
+   aparecer logo abaixo e sem invadir a tab bar. */
+#map, #map-fallback {
+  height: clamp(340px, 60dvh, 640px);
+  min-height: 340px;
+}
+@media (max-width: 420px) {
+  #map, #map-fallback {
+    height: clamp(330px, 58dvh, 600px);
+    min-height: 330px;
+  }
+}
+@media (max-height: 600px) {
+  #map, #map-fallback {
+    height: clamp(260px, 50dvh, 460px);
+    min-height: 260px;
+  }
+}
+
+/* O texto é sempre "Minha localização"; o estado ativo aparece no
+   preenchimento azul, sem mudar o nome do botão. */
+#btn-my-location.following {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: transparent;
+  box-shadow: var(--shadow-primary);
+}
+#btn-my-location:not(.following) {
+  background: var(--surface);
+  color: var(--primary-strong);
+  border-color: var(--border);
+}
+
+/* Pins separados visualmente continuam clicáveis e acima das linhas
+   finas que apontam para a posição real. */
+.leaflet-marker-icon .pin-avatar { cursor: pointer; }
+.fallback-pin { cursor: pointer; }
