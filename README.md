@@ -144,7 +144,7 @@ posso-buscar/
 ├── DESIGN.md             # design system documentado
 ├── manifest.webmanifest  # instalação como PWA
 ├── sw.js                 # service worker (cache offline + Web Push)
-├── icons/                # icon.svg + PNGs 180/192/512 (PNGs gerados no CI — ver ANDROID.md)
+├── icons/                # PNGs 180/192/512 do Silvio (gerados no CI a partir do script — ver ANDROID.md)
 └── README.md
 ```
 

@@ -127,7 +127,7 @@ mobile não quebrar o layout.
 | **Switch de compartilhamento** | Verde quando ligado, no Perfil, junto da criação de senha. |
 | **Balões de chat** | Recebido: bege `#EEE1C8`. Enviado: azul `#2563A8`. |
 | **Tab bar** | Flutuante, blur; aba ativa em azul sobre bege. Badge vermelho. |
-| **Ícone do app** | Squircle bege, pin azul com coração bege (`icons/icon.svg`). |
+| **Ícone do app** | Silvio Santos em desenho, terno azul sobre bege (arte embutida em `scripts/gerar-icones-pwa.py`; PNGs 180/192/512 gerados no CI). |
 
 ## Regras de uso
 
