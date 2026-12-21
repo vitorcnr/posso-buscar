@@ -1083,3 +1083,42 @@ html, body { overflow-x: clip; }
   .msg-row .msg { max-width: 76vw; }
   .emoji-sections { max-height: 38dvh; }
 }
+
+/* ============================================================
+   17. PERFIL REFORMULADO: seções com respiro, senha recolhida,
+       sair separado no final
+   ============================================================ */
+/* Cards da aba com respiro consistente; títulos de seção colam no card */
+#screen-perfil .card { margin: var(--space-3) 0; }
+#screen-perfil .section-title { margin: var(--space-6) var(--space-1) var(--space-2); }
+#screen-perfil .list { margin: 0; }
+#screen-perfil .profile-card { margin-top: var(--space-2); }
+
+/* Convidar: botão único, largura total, sem competir com nada */
+.profile-wide-btn { width: 100%; margin-top: var(--space-3); }
+
+/* Senha: linha-resumo + botão discreto; formulário só quando aberto */
+.password-summary-row { align-items: center; }
+.password-summary-row h2 { margin-bottom: 0; }
+.password-summary-row p { margin: var(--space-1) 0 0; }
+.password-toggle-btn {
+  flex: none; min-height: 44px; padding: 10px 16px;
+  font-size: var(--text-sm); white-space: nowrap;
+}
+#password-change-form[hidden] { display: none; }
+#password-card .stack-form { margin-top: var(--space-4); }
+#password-status:empty, #account-info:empty { display: none; }
+#account-info { margin-top: var(--space-3); }
+
+/* Sair: sozinho no final, bem separado do resto */
+.sign-out-zone {
+  margin: var(--space-8, 40px) 0 var(--space-4);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+.sign-out-zone[hidden] { display: none; }
+.sign-out-btn { width: 100%; min-height: 52px; }
+@media (max-width: 420px) {
+  .password-summary-row { flex-wrap: wrap; }
+  .password-toggle-btn { width: 100%; }
+}

@@ -174,6 +174,7 @@
 
       <!-- ============ PERFIL ============ -->
       <section id="screen-perfil" class="screen" aria-label="Perfil">
+        <!-- 1. Identidade -->
         <div class="card profile-card">
           <div class="row gap">
             <button class="avatar avatar-btn" id="btn-my-emoji" type="button" aria-label="Escolher meu avatar">🙂</button>
@@ -186,9 +187,10 @@
               </span>
             </div>
           </div>
-          
         </div>
 
+        <!-- 2. Localização -->
+        <h2 class="section-title">Localização</h2>
         <div class="card sharing-card">
           <div class="row between">
             <div>
@@ -211,6 +213,14 @@
           </div>
         </div>
 
+        <!-- 3. Convidar amigos -->
+        <div class="card" id="account-card" hidden>
+          <h2>Convidar amigos</h2>
+          <p class="muted">Quem abrir vira seu amigo mútuo.</p>
+          <button class="primary profile-wide-btn" type="button" id="btn-copy-invite">Copiar link de convite</button>
+        </div>
+
+        <!-- 4. Notificações -->
         <div class="card" id="notifications-card">
           <h2>Notificações</h2>
           <p class="muted">Para amigos mútuos pedirem sua atualização.</p><details class="how-it-works compact"><summary>Saiba mais</summary><p>Você recebe um aviso, toca nele e sua localização atualiza ao abrir. No iPhone, o app precisa estar na tela inicial.</p></details>
@@ -221,28 +231,28 @@
           <p class="muted small" id="notifications-status" aria-live="polite"></p>
         </div>
 
+        <!-- 5. Avatar dos contatos -->
         <h2 class="section-title">Avatar dos contatos</h2>
         <ul id="emoji-contacts" class="list"></ul>
 
-        <div class="card" id="account-card" hidden>
-          <h2>Convidar amigos</h2>
-          <p class="muted">Quem abrir vira seu amigo mútuo.</p>
-          <div class="row gap wrap">
-            <button class="primary" type="button" id="btn-copy-invite">Copiar link de convite</button>
-            <button class="ghost" type="button" id="btn-sign-out">Sair da conta</button>
-          </div>
-          <p class="muted small" id="account-info"></p>
-        </div>
-
+        <!-- 6. Conta -->
+        <h2 class="section-title">Conta</h2>
         <div class="card" id="password-card" hidden>
-          <h2>Senha</h2>
-          <p class="muted">Para entrar sem esperar o e-mail.</p>
-          <form id="password-change-form" class="stack-form">
+          <div class="row between gap password-summary-row">
+            <div class="person-info">
+              <h2>Senha</h2>
+              <p class="muted" id="password-summary">Para entrar sem esperar o e-mail.</p>
+            </div>
+            <button class="ghost password-toggle-btn" type="button" id="btn-toggle-password-form" aria-expanded="false" aria-controls="password-change-form">Criar senha</button>
+          </div>
+          <form id="password-change-form" class="stack-form" hidden>
             <input id="new-password" type="password" placeholder="Nova senha (8+ caracteres)" autocomplete="new-password" minlength="8" required>
             <input id="confirm-password" type="password" placeholder="Repita a nova senha" autocomplete="new-password" minlength="8" required>
             <button class="primary" type="submit" id="password-change-submit">Salvar senha</button>
+            <button class="ghost" type="button" id="btn-cancel-password">Cancelar</button>
           </form>
           <p id="password-status" class="muted small" aria-live="polite"></p>
+          <p class="muted small" id="account-info"></p>
         </div>
 
         <div class="card">
@@ -252,6 +262,11 @@
             <li><strong>Android (Chrome):</strong> menu ⋮ → “Instalar app” / “Adicionar à tela inicial”.</li>
           </ol>
           <details class="how-it-works compact"><summary>Saiba mais</summary><p>No iPhone, com o app fechado fica a última posição conhecida; amigos podem pedir atualização por notificação. No Android, o APK mantém a localização sempre ligada.</p></details>
+        </div>
+
+        <!-- 7. Sair, separado no final -->
+        <div class="sign-out-zone" id="sign-out-zone" hidden>
+          <button class="ghost danger sign-out-btn" type="button" id="btn-sign-out">Sair da conta</button>
         </div>
       </section>
     </main>
