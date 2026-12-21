@@ -5,7 +5,7 @@
 // sempre busca a versão nova; o cache é só reserva para abrir offline.
 // Tiles do mapa e o Leaflet (CDN) não são cacheados aqui; sem rede, o
 // app mostra o mapa de reserva.
-const CACHE = "posso-buscar-v13";
+const CACHE = "posso-buscar-v14";
 const APP_SHELL = [
   ".",
   "index.html",

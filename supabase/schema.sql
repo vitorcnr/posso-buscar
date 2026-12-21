@@ -37,6 +37,10 @@ create table if not exists public.profiles (
   emoji           text check (emoji is null or char_length(emoji) between 1 and 16),
   -- Foto de perfil (bucket público `avatars`; ver migration-005.sql).
   avatar_url      text check (avatar_url is null or char_length(avatar_url) <= 2048),
+  -- Só SE já criou a senha opcional (a senha em si fica no Auth, com
+  -- hash; ver migration-006.sql). Serve para o Perfil mostrar
+  -- "Senha criada ✓" em qualquer aparelho/contexto.
+  has_password    boolean not null default false,
   -- Compartilhar localização é opt-in: nasce desligado.
   sharing_enabled boolean not null default false,
   precision_mode  text not null default 'precisa'
@@ -48,6 +52,23 @@ create table if not exists public.profiles (
 alter table public.profiles
   add column if not exists avatar_url text
   check (avatar_url is null or char_length(avatar_url) <= 2048);
+
+-- Bancos criados antes do estado "já tem senha" (migration-006).
+alter table public.profiles
+  add column if not exists has_password boolean;
+
+update public.profiles
+set has_password = false
+where has_password is null;
+
+alter table public.profiles
+  alter column has_password set default false;
+
+alter table public.profiles
+  alter column has_password set not null;
+
+comment on column public.profiles.has_password is
+  'true se a pessoa já criou a senha opcional de login. Só o booleano: a senha em si fica apenas no Supabase Auth (hash), nunca nesta tabela.';
 
 -- Amizades: uma linha por par de pessoas, nos dois sentidos.
 create table if not exists public.friendships (
@@ -906,5 +927,6 @@ create policy "avatars_delete_own"
 -- Edge Function pedir-atualizacao com os segredos VAPID).
 -- Banco já existente? Rode as migrations que faltarem, em ordem:
 -- supabase/migration-002.sql (emojis), supabase/migration-003.sql
--- (chat geral único), supabase/migration-004.sql (notificações) e
--- supabase/migration-005.sql (foto de perfil).
+-- (chat geral único), supabase/migration-004.sql (notificações),
+-- supabase/migration-005.sql (foto de perfil) e
+-- supabase/migration-006.sql (estado "já tem senha" no perfil).

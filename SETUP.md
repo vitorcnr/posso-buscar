@@ -46,7 +46,11 @@ compartilhamento ligado), as funções de convite e o Realtime.
 > do deploy do cliente novo. Para foto de perfil, rode também a
 > [`supabase/migration-005.sql`](supabase/migration-005.sql) (coluna
 > `profiles.avatar_url` + bucket público `avatars` no Storage, leitura
-> pública e escrita só do dono na própria pasta).
+> pública e escrita só do dono na própria pasta). Para o Perfil saber
+> em qualquer aparelho que a pessoa já criou a senha opcional, rode
+> também a [`supabase/migration-006.sql`](supabase/migration-006.sql)
+> (coluna booleana `profiles.has_password`; a senha em si continua só
+> no Supabase Auth, com hash).
 
 ## 3. Configurar o login por link mágico
 
