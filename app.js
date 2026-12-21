@@ -1652,7 +1652,14 @@ async function initRealMode() {
 
 async function handleSession(session) {
   lastKnownSession = session || null;
+  // Sessão aberta com senha (claim amr) prova que a senha existe,
+  // mesmo se foi criada em outro aparelho/contexto.
+  if (session?.user && sessionUsedPassword(session)) {
+    sessionPasswordUserId = session.user.id;
+    markHasPassword(session.user.id);
+  }
   if (!session?.user) {
+    sessionPasswordUserId = null;
     renderRememberedAccount();
     setAuthMode(rememberedAccount() ? "returning" : "new");
     state.user = null; state.profile = null; enteringForUserId = null;
@@ -1663,7 +1670,11 @@ async function handleSession(session) {
     $("#screen-title").textContent = "Entrar";
     return;
   }
-  if (enteringForUserId === session.user.id && state.profile) return;
+  if (enteringForUserId === session.user.id && state.profile) {
+    syncHasPasswordToProfile();
+    if ($("#password-change-form")?.hidden) renderPasswordCard(false);
+    return;
+  }
   enteringForUserId = session.user.id;
   state.user = session.user;
   rememberAccount({ email: session.user.email });
@@ -1682,6 +1693,7 @@ async function handleSession(session) {
       return;
     }
     state.profile = profile;
+    syncHasPasswordToProfile();
     rememberAccount({ name: profile.display_name, code: profile.invite_code, email: session.user.email });
     $("#profile-screen").hidden = true;
     await enterApp();
@@ -1801,7 +1813,7 @@ async function loadSocialData() {
   if (!sb || !state.user) return;
   const uid = state.user.id;
   let profilesQuery = sb.from("profiles")
-    .select("id, display_name, invite_code, avatar_color, sharing_enabled, precision_mode, emoji, avatar_url");
+    .select("id, display_name, invite_code, avatar_color, sharing_enabled, precision_mode, emoji, avatar_url, has_password");
   const [profilesRes0, friendshipsRes, locationsRes, membershipsRes, contactEmojisRes] = await Promise.all([
     profilesQuery,
     sb.from("friendships").select("requester_id, addressee_id, status, created_at")
@@ -1812,6 +1824,10 @@ async function loadSocialData() {
     sb.from("contact_emojis").select("contact_id, emoji").eq("owner_id", uid),
   ]);
   let profilesRes = profilesRes0;
+  if (profilesRes.error) { // banco ainda sem has_password (migration-006)
+    profilesRes = await sb.from("profiles")
+      .select("id, display_name, invite_code, avatar_color, sharing_enabled, precision_mode, emoji, avatar_url");
+  }
   if (profilesRes.error) { // banco ainda sem avatar_url (migration-005)
     profilesRes = await sb.from("profiles")
       .select("id, display_name, invite_code, avatar_color, sharing_enabled, precision_mode, emoji");
@@ -1833,6 +1849,9 @@ async function loadSocialData() {
     state.profile = { ...state.profile, ...myProfile };
     state.myEmoji = myProfile.emoji || null;
     state.myAvatarUrl = myProfile.avatar_url || null;
+    syncHasPasswordToProfile();
+    // Atualiza o card sem fechar um formulário que a pessoa abriu.
+    if ($("#password-change-form")?.hidden) renderPasswordCard(false);
   }
 
   const locationsByUser = new Map((locationsRes.data || []).map((l) => [l.user_id, l]));
@@ -1963,6 +1982,13 @@ function subscribeRealtime() {
         if (state.profile) {
           state.profile.emoji = state.myEmoji;
           state.profile.avatar_url = state.myAvatarUrl;
+          // Senha criada em outro aparelho/contexto reflete aqui.
+          if (row.has_password === true) {
+            state.profile.has_password = true;
+            markHasPassword(state.user.id);
+            hasPasswordPersistedFor.add(state.user.id);
+            if ($("#password-change-form")?.hidden) renderPasswordCard(false);
+          }
         }
         renderPeople(); syncMarkers(); renderMessages();
         return;
@@ -2111,14 +2137,83 @@ $("#auth-otp-submit").addEventListener("click", () => {
 
 // Senha opcional: quem criou uma no Perfil volta sem esperar e-mail.
 // O código de amigo (nome#1234) é público e NUNCA é credencial.
-// Depois de criada, o formulário some da frente: guardamos neste
-// aparelho só uma flag "já tem senha" por usuário (nunca a senha).
+// Depois de criada, o formulário some da frente. O estado "já tem
+// senha" mora no PERFIL (profiles.has_password, migration-006), para
+// valer em qualquer aparelho/contexto — no iOS, Safari e app da tela
+// inicial têm armazenamentos separados, então flag local sozinha não
+// basta. A flag local e a detecção da sessão (claim amr) são só
+// evidências extras que também marcam o perfil. A senha em si nunca
+// é guardada: só o booleano.
 const hasPasswordKey = (uid) => `pb_has_password_${uid}`;
+let sessionPasswordUserId = null; // sessão atual aberta com senha (amr)
+const hasPasswordPersistedFor = new Set(); // evita update repetido
 function markHasPassword(uid) {
-  if (uid) saveJSON(hasPasswordKey(uid), true);
+  if (!uid) return;
+  saveJSON(hasPasswordKey(uid), true);
+  if (uid === state.user?.id && state.profile) state.profile.has_password = true;
+}
+// Marca has_password=true no próprio perfil. Tolerante: banco ainda
+// sem a migration-006 (ou perfil ainda não criado) não quebra nada —
+// a flag local segura o estado neste aparelho até a coluna existir.
+async function persistHasPassword(uid, { force = false } = {}) {
+  markHasPassword(uid);
+  if (!sb || !uid) return;
+  if (!force && hasPasswordPersistedFor.has(uid)) return;
+  try {
+    const { data, error } = await sb.from("profiles")
+      .update({ has_password: true }).eq("id", uid).select("id");
+    if (error) throw error;
+    // Sem linha atualizada = perfil ainda não existe; tenta de novo
+    // depois que ele for criado (não marca como persistido).
+    if (data?.length) hasPasswordPersistedFor.add(uid);
+  } catch (err) {
+    // Coluna ausente (migration-006 pendente): não repete a tentativa
+    // a cada carregamento nesta sessão.
+    if (/has_password|PGRST204|42703/i.test(String(err?.message || err?.code || ""))) {
+      hasPasswordPersistedFor.add(uid);
+    }
+    console.warn("Não consegui marcar has_password no perfil (migration-006 pendente?):", err);
+  }
+}
+// A sessão atual foi aberta com senha? O access token do Supabase
+// traz o claim amr (métodos de autenticação). Só lemos o método —
+// o token nunca vai para log nem para fora daqui.
+function sessionUsedPassword(session) {
+  try {
+    const payloadPart = String(session?.access_token || "").split(".")[1];
+    if (!payloadPart) return false;
+    const base64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    const payload = JSON.parse(new TextDecoder().decode(
+      Uint8Array.from(atob(padded), (c) => c.charCodeAt(0))));
+    const amr = Array.isArray(payload?.amr) ? payload.amr : [];
+    return amr.some((entry) =>
+      entry === "password" || entry?.method === "password");
+  } catch {
+    return false;
+  }
 }
 function userHasPassword() {
-  return Boolean(state.user && loadJSON(hasPasswordKey(state.user.id), false));
+  if (!state.user) return false;
+  return Boolean(
+    state.profile?.has_password === true ||
+    sessionPasswordUserId === state.user.id ||
+    loadJSON(hasPasswordKey(state.user.id), false));
+}
+// Se há evidência local/da sessão de que a senha existe mas o perfil
+// ainda não sabe (criou/logou em outro contexto ou antes da
+// migration-006), sincroniza para o perfil uma vez.
+function syncHasPasswordToProfile() {
+  if (!state.user || !state.profile) return;
+  if (state.profile.has_password === true) {
+    markHasPassword(state.user.id);
+    hasPasswordPersistedFor.add(state.user.id);
+    return;
+  }
+  if (userHasPassword()) {
+    state.profile.has_password = true;
+    void persistHasPassword(state.user.id);
+  }
 }
 function renderPasswordCard(expanded = false) {
   const has = userHasPassword();
@@ -2158,7 +2253,10 @@ $("#password-form").addEventListener("submit", async (e) => {
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
     if (error) throw error;
     $("#auth-password").value = "";
-    markHasPassword(data.user?.id); // entrou com senha: ela existe
+    // Entrou com senha: ela existe. Marca no perfil (vale em qualquer
+    // aparelho/contexto) além da flag local.
+    if (data.user?.id) sessionPasswordUserId = data.user.id;
+    await persistHasPassword(data.user?.id);
     rememberAccount({ email });
     await handleSession(data.session);
   } catch (err) {
@@ -2186,7 +2284,8 @@ $("#password-change-form").addEventListener("submit", async (e) => {
   try {
     const { error } = await sb.auth.updateUser({ password });
     if (error) throw error;
-    markHasPassword(state.user?.id);
+    // Criou/trocou: marca no perfil para valer em todo aparelho.
+    await persistHasPassword(state.user?.id, { force: true });
     renderPasswordCard(false); // fecha o formulário: some da frente
     toast("Senha salva 🔑");
   } catch (err) {
@@ -2225,6 +2324,8 @@ $("#profile-form").addEventListener("submit", async (e) => {
     }
     if (!profile) throw new Error("Não consegui gerar um código único. Tenta de novo?");
     state.profile = profile;
+    // Se a conta já tinha senha antes do perfil existir, marca agora.
+    syncHasPasswordToProfile();
     rememberAccount({ name: profile.display_name, code: profile.invite_code, email: state.user?.email });
     $("#profile-screen").hidden = true;
     toast(`Bem-vindo(a), ${name}! Seu código é ${profile.invite_code}`);
