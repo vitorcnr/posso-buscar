@@ -47,7 +47,7 @@ compartilhamento ligado), as funções de convite e o Realtime.
 > [`supabase/migration-005.sql`](supabase/migration-005.sql) (coluna
 > `profiles.avatar_url` + bucket público `avatars` no Storage, leitura
 > pública e escrita só do dono na própria pasta). Para o Perfil saber
-> em qualquer aparelho que a pessoa já criou a senha opcional, rode
+> em qualquer aparelho que a pessoa já criou a senha obrigatória do primeiro acesso, rode
 > também a [`supabase/migration-006.sql`](supabase/migration-006.sql)
 > (coluna booleana `profiles.has_password`; a senha em si continua só
 > no Supabase Auth, com hash).

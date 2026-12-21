@@ -2,7 +2,7 @@
 
 Protótipo de um app inspirado no **Buscar (Find My)** do iPhone, com **chat integrado** e **figurinhas** estilo WhatsApp/Telegram. É um **PWA** (app web instalável na tela inicial), feito em HTML/CSS/JS puro, sem etapa de build — pronto para publicar no GitHub Pages.
 
-> ⚠️ **Dois modos:** sem backend configurado, o app roda em **modo demonstração** (amigos, localizações e mensagens simulados neste aparelho). Com o Supabase configurado (veja [SETUP.md](SETUP.md)), ele vira o **MVP testável com amigos**: contas por link mágico (com senha opcional para voltar sem código), localização real só entre amigos mútuos e um chat geral em tempo real para todo mundo com perfil.
+> ⚠️ **Dois modos:** sem backend configurado, o app roda em **modo demonstração** (amigos, localizações e mensagens simulados neste aparelho). Com o Supabase configurado (veja [SETUP.md](SETUP.md)), ele vira o **MVP testável com amigos**: contas por link mágico no primeiro acesso, com criação de senha obrigatória logo em seguida para voltar sem código, localização real só entre amigos mútuos e um chat geral em tempo real para todo mundo com perfil.
 
 ## A ideia
 
@@ -26,9 +26,7 @@ Protótipo de um app inspirado no **Buscar (Find My)** do iPhone, com **chat int
 Com o backend ligado, o app ganha contas e dados de verdade, mantendo o
 frontend estático no GitHub Pages:
 
-- **Login persistente** neste aparelho; link mágico no e-mail para começar e **senha opcional** (criada no Perfil) para voltar em outro aparelho/navegador sem código; no primeiro acesso a pessoa
-  escolhe o nome, ganha um código de convite (`nome#1234`) e já entra no
-  **chat geral** automaticamente.
+- **Login persistente** neste aparelho; link mágico no e-mail para começar e, no primeiro acesso, a pessoa escolhe o nome, ganha um código de convite (`nome#1234`) e **cria a senha obrigatória** antes de o app liberar — é com ela que volta em outro aparelho/navegador (inclusive no app da tela inicial) sem código. No Perfil fica só a troca de senha. Depois disso, já entra no **chat geral** automaticamente.
 - **Convite por link** (`?convite=nome#1234`): quem abre, entra e aceita já
   vira amigo mútuo de quem convidou (é isso que libera a localização entre
   os dois). Também dá para adicionar pelo código e aceitar/recusar pedidos.

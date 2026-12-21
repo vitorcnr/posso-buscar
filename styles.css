@@ -1195,3 +1195,31 @@ img.brand-mark {
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
 }
+
+/* ============================================================
+   20. SENHA OBRIGATÓRIA NO PRIMEIRO ACESSO
+   ============================================================ */
+.password-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: stretch;
+}
+.password-field-row input { width: 100%; }
+.auth-card .password-visibility-btn {
+  min-width: 104px;
+  padding-inline: var(--space-3);
+  font-size: var(--text-sm);
+}
+.auth-card .password-required-sign-out {
+  min-height: 44px;
+  margin-top: var(--space-4);
+  padding: 8px 18px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+@media (max-width: 380px) {
+  .auth-card .password-visibility-btn { min-width: 92px; }
+}

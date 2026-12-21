@@ -75,7 +75,7 @@
         <summary>Como funciona?</summary>
         <ul>
           <li>Neste aparelho, você continua logado.</li>
-          <li>Sem senha? Entre pelo link que chega no e-mail. Depois, crie uma senha no Perfil.</li>
+          <li>Primeira vez? Entre pelo link que chega no e-mail e crie sua senha logo em seguida. Depois, é só entrar com e-mail e senha.</li>
           <li>O app da tela inicial e o navegador têm logins separados.</li>
           <li>Seu código de amigo é público e serve para te adicionarem — não é senha.</li>
           <li>Todo mundo com perfil entra no chat geral. Localização, só entre amigos mútuos e com o compartilhamento ligado.</li>
@@ -92,6 +92,24 @@
         <button class="primary" type="submit" id="profile-submit">Criar meu perfil</button>
       </form>
       <p id="profile-status" class="muted small" aria-live="polite"></p>
+    </section>
+
+    <!-- ============ PRIMEIRO ACESSO: SENHA OBRIGATÓRIA ============ -->
+    <section id="password-required-screen" class="card auth-card" hidden aria-label="Criar senha">
+      <img class="auth-logo" src="icons/icon-192.png" alt="" width="88" height="88">
+      <h2>Crie sua senha</h2>
+      <p class="auth-subtitle">É com ela que você entra no app da tela inicial, sem esperar e-mail.</p>
+      <form id="password-required-form" class="stack-form">
+        <input id="password-required-email" type="email" autocomplete="username" hidden>
+        <div class="password-field-row">
+          <input id="required-password" type="password" placeholder="Senha (8+ caracteres)" autocomplete="new-password" minlength="8" required>
+          <button class="ghost password-visibility-btn" type="button" id="btn-toggle-required-password" aria-pressed="false">Mostrar</button>
+        </div>
+        <input id="required-password-confirm" type="password" placeholder="Repita a senha" autocomplete="new-password" minlength="8" required>
+        <button class="primary" type="submit" id="password-required-submit">Salvar senha e entrar</button>
+      </form>
+      <p id="password-required-status" class="auth-status" aria-live="polite"></p>
+      <button class="ghost password-required-sign-out" type="button" id="btn-password-required-sign-out">Sair</button>
     </section>
 
     <main id="app-main">
