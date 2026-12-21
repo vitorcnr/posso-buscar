@@ -1182,3 +1182,16 @@ html, body { overflow-x: clip; }
     min-height: 240px;
   }
 }
+
+/* ============================================================
+   19. NOME DO APP NO CENTRO + ÍCONE DO SILVIO NO TOPO
+   ============================================================ */
+.topbar { justify-content: center; }
+.brand { justify-content: center; text-align: center; }
+.brand .subtitle { text-align: center; }
+img.brand-mark {
+  object-fit: cover;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
